@@ -1,0 +1,31 @@
+# kj_test_util configuration
+#
+# All relative paths are resolved against the directory containing this file
+# (test_util/), never against the current working directory.
+
+[components]
+# Directories whose immediate subdirectories are scanned for components
+# (a subdirectory is a component if it contains a CMakeLists.txt).
+# May be empty when every component is listed under "dirs".
+roots = ["../components", "examples"]
+
+# Explicit component directories. These are used as-is, without scanning.
+dirs = []
+
+# Component names to ignore.
+exclude = []
+
+[build]
+# Empty string = auto-detect: Ninja -> MinGW Makefiles -> Unix Makefiles.
+generator = ""
+# Relative to test_util/.
+build_dir = "build"
+# 0 = number of CPU cores.
+jobs = 0
+warnings_as_errors = true
+
+[report]
+# Relative to test_util/.
+output_dir = "output"
+# Keep the newest N timestamped run directories; 0 = keep all.
+keep_runs = 10

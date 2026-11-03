@@ -68,6 +68,39 @@
                     "list"
                 ]
             }
+        },
+        {
+            "label": "clangd: regenerate compile_commands",
+            "detail": "重新配置测试工程，刷新 test_util/build/compile_commands.json 供 clangd 跳转",
+            "type": "shell",
+            "command": "python",
+            "args": [
+                "test_util/kjtest.py",
+                "list"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            },
+            "problemMatcher": [],
+            "linux": {
+                "command": "python3",
+                "args": [
+                    "test_util/kjtest.py",
+                    "list"
+                ]
+            },
+            "osx": {
+                "command": "python3",
+                "args": [
+                    "test_util/kjtest.py",
+                    "list"
+                ]
+            }
         }
     ]
 }

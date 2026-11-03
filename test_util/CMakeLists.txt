@@ -7,6 +7,9 @@ set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
+# 导出 compile_commands.json，供 clangd 做代码跳转/补全
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
 if(MSVC)
     message(FATAL_ERROR
         "kj_test_util does not support MSVC. Use GCC or Clang (MinGW on Windows).")

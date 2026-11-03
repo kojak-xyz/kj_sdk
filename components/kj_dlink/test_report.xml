@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites><testsuite name="(empty)" tests="1" failures="0" disabled="0" skipped="0" hostname="" time="0" timestamp="2026-11-03T14:27:12">
+	<testcase name="kj_dlink/test_dlink" classname="kj_dlink/test_dlink" time="0.0372591" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_dlink" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_dlink\test\test_dlink.c:518:test_init_makes_empty:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_dlink\test\test_dlink.c:519:test_head_macro_defines_empty_list:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_dlink\test\test_dlink.c:520:test_add_tail_preserves_order:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_dlink\test\test_dlink.c:521:test_add_front_reverses_order:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_dlink\test\test_dlink.c:522:test_add_to_empty_list:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_dlink\test\test_dlink.c:523:test_del_middle_keeps_neighbors_linked:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_dlink\test\test_dlink.c:524:test_del_poisons_removed_node:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_dlink\test\test_dlink.c:525:test_del_init_leaves_node_as_empty_head:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_dlink\test\test_dlink.c:526:test_del_all_nodes_makes_list_empty:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_dl...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+</testsuite></testsuites>

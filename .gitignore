@@ -2,4 +2,6 @@ test_util/build/
 test_util/output/
 __pycache__/
 *.pyc
-.vscode/
+# 只共享 VS Code 任务；其余本机配置不进入仓库
+.vscode/*
+!.vscode/tasks.json

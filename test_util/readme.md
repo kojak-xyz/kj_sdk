@@ -34,6 +34,11 @@ python test_util/kjtest.py selftest
 
 也可以使用包装脚本：`test_util/kjtest`（POSIX sh）或 `test_util/kjtest.cmd`（Windows）。
 
+在 VS Code 中，可以通过 `Terminal > Run Task...` 运行以下任务：
+
+- `kjtest: run all tests`：一键运行全部测试
+- `kjtest: list tests`：一键列出所有待测组件及其测试数量
+
 `test_util/examples/kj_crc16/` 是自带的接入示例，可直接参考。
 
 ## 配置

@@ -1,0 +1,73 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "kjtest: run all tests",
+            "detail": "编译并运行所有待测组件的测试，并生成报告",
+            "type": "shell",
+            "command": "python",
+            "args": [
+                "test_util/kjtest.py"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            },
+            "problemMatcher": [],
+            "linux": {
+                "command": "python3",
+                "args": [
+                    "test_util/kjtest.py"
+                ]
+            },
+            "osx": {
+                "command": "python3",
+                "args": [
+                    "test_util/kjtest.py"
+                ]
+            }
+        },
+        {
+            "label": "kjtest: list tests",
+            "detail": "列出配置中发现的待测组件与测试数量",
+            "type": "shell",
+            "command": "python",
+            "args": [
+                "test_util/kjtest.py",
+                "list"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": "test",
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            },
+            "problemMatcher": [],
+            "linux": {
+                "command": "python3",
+                "args": [
+                    "test_util/kjtest.py",
+                    "list"
+                ]
+            },
+            "osx": {
+                "command": "python3",
+                "args": [
+                    "test_util/kjtest.py",
+                    "list"
+                ]
+            }
+        }
+    ]
+}

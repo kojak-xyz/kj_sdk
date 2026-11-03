@@ -154,9 +154,15 @@ typedef uint32_t (*kj_pt_tick_fn_t)(void *ctx);
  */
 struct kj_pt
 {
-    uint16_t lc;              /* protothread 局部续体 */
-    uint16_t flags;           /* 等待/定时/让出标志 */
+    /*
+     * protothread 局部续体，保存等待点所在源码行号。使用 32 位而不是 16 位：
+     * 生成代码、合并源文件或 #line 重编号后，行号可能超过 65535；16 位会
+     * 静默截断，导致恢复点错误或等待点丢失。32 位在 32/64 位平台上不增加
+     * 结构体大小（字段顺序已按对齐要求重排）。
+     */
+    uint32_t lc;
     uint32_t deadline_ms;     /* 定时等待的绝对到期时刻 */
+    uint16_t flags;           /* 等待/定时/让出标志 */
     uint8_t remove_requested; /* 删除请求标记，由 runner 在安全点处理 */
     /*
      * 挂起标志。单独使用一个字节而不是放入 flags：resume 可能由其它任务调用，
@@ -410,7 +416,7 @@ bool kj_pt_wait_until_timeout(kj_pt_t *pt,
  * -Wimplicit-fallthrough：进入 case 后本来就要继续执行后面的代码。
  */
 #define KJ_PT_LC_SET(lc) \
-    (lc) = (uint16_t)__LINE__; \
+    (lc) = (uint32_t)__LINE__; \
     /* fall through */ \
     case __LINE__:
 

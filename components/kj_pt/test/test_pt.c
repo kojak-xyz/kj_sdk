@@ -936,6 +936,8 @@ static void test_can_sleep_reflects_runner_state(void)
     TEST_ASSERT_EQUAL_UINT32(KJ_PT_NO_TIMEOUT, kj_pt_runner_next_timeout_ms(&m_runner));
 }
 
+static void test_lc_above_65535(void);
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -966,5 +968,45 @@ int main(void)
     RUN_TEST(test_remove_suspended_coroutine);
     RUN_TEST(test_resume_from_wrong_runner);
     RUN_TEST(test_can_sleep_reflects_runner_state);
+    RUN_TEST(test_lc_above_65535);
     return UNITY_END();
+}
+
+/*
+ * lc 为 32 位续体的回归测试：用 #line 把后续源码行号抬到 65535 以上。
+ * 如果续体退回 uint16_t，等待点行号会被截断，SLEEP_MS 之后无法正确恢复。
+ * 这些定义放在 main 之后，避免 #line 影响其它测试的文件行号。
+ */
+#line 70000 "test_pt.c"
+
+static int m_high_line_steps;
+
+static char high_line_thread(kj_pt_t *pt, void *ctx)
+{
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    m_high_line_steps = 1;
+    KJ_PT_SLEEP_MS(pt, 5u);
+    m_high_line_steps = 2;
+    KJ_PT_YIELD(pt);
+    m_high_line_steps = 3;
+    KJ_PT_END(pt);
+}
+
+static void test_lc_above_65535(void)
+{
+    m_high_line_steps = 0;
+
+    TEST_ASSERT_NOT_NULL(kj_pt_runner_add(&m_runner, high_line_thread, NULL));
+
+    TEST_ASSERT_TRUE(kj_pt_runner_process(&m_runner));
+    TEST_ASSERT_EQUAL_INT(1, m_high_line_steps);
+
+    m_now_ms = 5u;
+    TEST_ASSERT_TRUE(kj_pt_runner_process(&m_runner));
+    TEST_ASSERT_EQUAL_INT(2, m_high_line_steps);
+
+    TEST_ASSERT_TRUE(kj_pt_runner_process(&m_runner));
+    TEST_ASSERT_EQUAL_INT(3, m_high_line_steps);
 }

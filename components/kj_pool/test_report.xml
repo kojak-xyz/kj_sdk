@@ -1,0 +1,122 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites><testsuite name="(empty)" tests="8" failures="0" disabled="0" skipped="0" hostname="" time="0" timestamp="2026-11-03T16:35:29">
+	<testcase name="kj_pool/test_pool" classname="kj_pool/test_pool" time="0.0268568" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_pool" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool.c:202:test_init_accepts_valid_args:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool.c:203:test_init_rejects_invalid_args:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool.c:204:test_get_returns_each_entry_once:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool.c:205:test_put_returns_entry_to_pool:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool.c:206:test_double_put_is_rejected:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool.c:207:test_put_rejects_invalid_entry:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool.c:208:test_get_put_cycle:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool.c:209:test_pools_are_independent:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool.c:210:test_null_pool_is_handled:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool.c:211:test_uninitialized_pool_...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="kj_pool/test_pool_freertos" classname="kj_pool/test_pool_freertos" time="0.0204959" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_pool" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_freertos.c:130:test_init_creates_static_mutex:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_freertos.c:131:test_init_rejects_invalid_args_without_creating_mutex:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_freertos.c:132:test_get_and_put_are_protected:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_freertos.c:133:test_put_rejects_invalid_entry_and_unlocks:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_freertos.c:134:test_double_put_is_rejected_and_unlocks:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_freertos.c:135:test_uninitialized_pool_fails_without_locking:PASS
+
+-----------------------
+6 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+	<testcase name="kj_pool/test_pool_lock" classname="kj_pool/test_pool_lock" time="0.0102601" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_pool" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_lock.c:183:test_init_does_not_lock_and_keeps_lock_ctx:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_lock.c:184:test_successful_get_locks_once:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_lock.c:185:test_empty_get_still_locks_once:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_lock.c:186:test_put_locks_once:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_lock.c:187:test_invalid_put_still_locks_once:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_lock.c:188:test_double_put_still_locks_once:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_lock.c:189:test_null_args_do_not_lock:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_lock.c:190:test_each_pool_uses_its_own_lock_ctx:PASS
+
+-----------------------
+8 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+	<testcase name="kj_pool/test_pool_assert" classname="kj_pool/test_pool_assert" time="0.0171586" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_pool" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_assert.c:134:test_valid_put_does_not_assert:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_assert.c:135:test_put_outside_pool_asserts:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_assert.c:136:test_put_misaligned_entry_asserts:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_assert.c:137:test_put_entry_from_other_pool_asserts:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_assert.c:138:test_double_put_asserts_and_keeps_list_intact:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_assert.c:139:test_null_args_do_not_assert:PASS
+
+-----------------------
+6 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+	<testcase name="kj_pool/test_pool_check_default" classname="kj_pool/test_pool_check_default" time="0.0300214" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_pool" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_config.c:102:test_valid_put_succeeds:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_config.c:103:test_foreign_put_depends_on_ownership_check:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_config.c:104:test_double_put_depends_on_double_check:PASS
+
+-----------------------
+3 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+	<testcase name="kj_pool/test_pool_check_no_owner" classname="kj_pool/test_pool_check_no_owner" time="0.0237433" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_pool" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_config.c:102:test_valid_put_succeeds:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_config.c:103:test_foreign_put_depends_on_ownership_check:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_config.c:104:test_double_put_depends_on_double_check:PASS
+
+-----------------------
+3 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+	<testcase name="kj_pool/test_pool_check_no_double" classname="kj_pool/test_pool_check_no_double" time="0.0138401" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_pool" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_config.c:102:test_valid_put_succeeds:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_config.c:103:test_foreign_put_depends_on_ownership_check:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_config.c:104:test_double_put_depends_on_double_check:PASS
+
+-----------------------
+3 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+	<testcase name="kj_pool/test_pool_check_none" classname="kj_pool/test_pool_check_none" time="0.0070804" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_pool" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_config.c:102:test_valid_put_succeeds:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_config.c:103:test_foreign_put_depends_on_ownership_check:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pool\test\test_pool_config.c:104:test_double_put_depends_on_double_check:PASS
+
+-----------------------
+3 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+</testsuite></testsuites>

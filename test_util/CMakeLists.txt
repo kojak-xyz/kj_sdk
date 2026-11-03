@@ -65,6 +65,14 @@ foreach(_kj_dir IN LISTS KJ_COMPONENT_DIRS)
     endif()
     list(APPEND _kj_seen_names "${_kj_name}")
 
+    # 组件可能已经通过自身的 CMakeLists.txt 引入了依赖组件（target 与组件
+    # 同名）。依赖的源文件和测试都已注册，这里不要重复 add_subdirectory。
+    if(TARGET ${_kj_name})
+        message(STATUS
+            "kj_test_util: '${_kj_name}' already added as a dependency")
+        continue()
+    endif()
+
     message(STATUS "kj_test_util: adding component '${_kj_name}' (${_kj_dir})")
     add_subdirectory("${_kj_dir}" "${CMAKE_BINARY_DIR}/components/${_kj_name}")
 endforeach()

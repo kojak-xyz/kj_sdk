@@ -139,6 +139,11 @@ endif()
 - 待测组件名取自其目录名；CTest 测试名为 `<目录名>/<test_name>`，
   同时附带同名标签，便于 CLI 按待测组件筛选。
 - 默认一个测试源文件一个可执行文件、一个 CTest 测试项，进程间状态隔离。
+- 组件可以依赖 `components/` 下的其它组件，但依赖由组件自己的
+  `CMakeLists.txt` 处理（例如 `if(NOT TARGET kj_queue) add_subdirectory(...)`），
+  不要依赖 test_util 的配置。依赖组件的测试会随 `add_subdirectory` 一并注册；
+  test_util 发现同名 target 已存在时会跳过该组件，避免重复添加。
+- 组件依赖不允许成环。
 
 ## 报告
 

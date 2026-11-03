@@ -536,13 +536,43 @@ def filter_junit(source: Path, destination: Path, component: str) -> None:
             else:
                 suites = [root]
             for suite in suites:
-                suite_name = suite.get("name", "")
-                names = [suite_name]
-                for case in suite.findall("testcase"):
-                    names.append(case.get("name", ""))
-                    names.append(case.get("classname", ""))
-                if any(_component_of(name) == component for name in names):
-                    new_root.append(copy.deepcopy(suite))
+                clone = ET.Element(suite.tag, dict(suite.attrib))
+                matched = 0
+                for child in suite:
+                    if child.tag != "testcase":
+                        clone.append(copy.deepcopy(child))
+                        continue
+                    names = (child.get("name", ""), child.get("classname", ""))
+                    if any(_component_of(name) == component for name in names):
+                        clone.append(copy.deepcopy(child))
+                        matched += 1
+
+                # 单个 suite 同时容纳多个组件的用例时按用例过滤；没有用例时
+                # 才退回按 suite 名称判断（例如只有聚合输出的空 suite）。
+                suite_match = _component_of(suite.get("name", "")) == component
+                if matched == 0 and not (
+                    suite_match and not suite.findall("testcase")
+                ):
+                    continue
+
+                cases = clone.findall("testcase")
+                clone.set("tests", str(len(cases)))
+                clone.set(
+                    "failures",
+                    str(sum(
+                        1 for case in cases
+                        if case.find("failure") is not None
+                        or case.find("error") is not None
+                    )),
+                )
+                clone.set(
+                    "skipped",
+                    str(sum(
+                        1 for case in cases
+                        if case.find("skipped") is not None
+                    )),
+                )
+                new_root.append(clone)
     ET.ElementTree(new_root).write(
         destination, encoding="utf-8", xml_declaration=True
     )

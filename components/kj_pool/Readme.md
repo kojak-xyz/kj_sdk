@@ -25,17 +25,19 @@ static kj_pool_t pool;
 
 void init(void)
 {
-    if (!kj_pool_init(&pool, pool_mem, ENTRY_SIZE, ENTRY_COUNT))
+    kj_ret_t ret = kj_pool_init(&pool, pool_mem, ENTRY_SIZE, ENTRY_COUNT);
+
+    if (ret != KJ_OK)
     {
-        /* 参数非法或初始化失败 */
+        /* 参数非法或初始化失败，ret 为具体错误码 */
     }
 }
 
 void use(void)
 {
-    void *block = kj_pool_get(&pool);
+    void *block = NULL;
 
-    if (block != NULL)
+    if (kj_pool_get(&pool, &block) == KJ_OK)
     {
         /* 使用 block 指向的 ENTRY_SIZE 字节 */
         (void)kj_pool_put(&pool, block);
@@ -45,9 +47,25 @@ void use(void)
 
 | 接口 | 说明 |
 | --- | --- |
-| `kj_pool_init(pool, mem, entry_size, entry_count)` | 初始化池，成功后所有条目空闲；返回 `bool` |
-| `kj_pool_get(pool)` | 获取一个空闲条目；池空或参数非法时返回 `NULL` |
-| `kj_pool_put(pool, entry)` | 归还条目；不属于该池或重复归还时触发断言并返回 `false` |
+| `kj_pool_init(pool, mem, entry_size, entry_count)` | 初始化池，成功后所有条目空闲；返回 `kj_ret_t` |
+| `kj_pool_get(pool, entry_out)` | 获取一个空闲条目；成功时通过 `entry_out` 返回地址，池空返回 `KJ_ERR_NO_MEM` |
+| `kj_pool_put(pool, entry)` | 归还条目；不属于该池返回 `KJ_ERR_INVALID_PARAM`，重复归还返回 `KJ_ERR_ALREADY_EXISTS` |
+
+接口统一返回 `kj_common` 的 `kj_ret_t`（`KJ_OK` 为 0）。常用错误码：
+
+| 错误码 | 出现场景 |
+| --- | --- |
+| `KJ_ERR_NULL` | `pool`、`mem`、`entry` 或 `entry_out` 为 `NULL` |
+| `KJ_ERR_INVALID_LENGTH` | `entry_size` 为 0、小于 `sizeof(void *)`，或不是 `sizeof(void *)` 的整数倍 |
+| `KJ_ERR_INVALID_PARAM` | `entry_count` 为 0；`put` 的条目不属于该池或未按 `entry_size` 对齐 |
+| `KJ_ERR_INVALID_ADDR` | `mem` 未按 `sizeof(void *)` 对齐 |
+| `KJ_ERR_DATA_SIZE` | `entry_size * entry_count` 超出 `uint32_t` |
+| `KJ_ERR_INVALID_STATE` | 池未初始化，或 FreeRTOS 互斥量不可用 |
+| `KJ_ERR_NO_MEM` | 池中没有空闲条目；或 FreeRTOS 互斥量创建失败 |
+| `KJ_ERR_ALREADY_EXISTS` | 重复归还同一空闲条目 |
+
+`get` 返回 `KJ_ERR_NO_MEM` 是正常的“池已空”结果；无论成功失败，`*entry_out`
+在失败时总是 `NULL`。
 
 命名统一使用组件名作为前缀：类型 `kj_pool_t`，函数 `kj_pool_*`。
 
@@ -177,25 +195,28 @@ FreeRTOS 版要求：
 - `mem` 至少需要 `entry_size * entry_count` 字节；组件不检查实际缓冲区大小。
 - `mem` 起始地址必须按 `sizeof(void *)` 对齐，且 `entry_size` 必须是
   `sizeof(void *)` 的整数倍。空闲链表节点直接存放在条目内部，这两个条件
-  保证链表指针正确对齐；不满足时 `kj_pool_init()` 返回 `false`。
+  保证链表指针正确对齐；不满足时 `kj_pool_init()` 分别返回
+  `KJ_ERR_INVALID_ADDR` 和 `KJ_ERR_INVALID_LENGTH`。
 - `entry_size` 至少为 `sizeof(void *)`；`entry_size * entry_count` 必须能
-  用 `uint32_t` 表示，否则初始化失败。
+  用 `uint32_t` 表示，否则初始化返回 `KJ_ERR_DATA_SIZE`。
 - 归还条目时，条目的前 `sizeof(void *)` 字节会被写成空闲链表指针，原内容
   不再保留。
 - 只能归还“由同一个池的 `kj_pool_get()` 返回、且当前未被再次归还”的条目。
   在默认配置下，归还不属于该池的条目（地址越界或未按 `entry_size` 对齐）和
   重复归还会被检测到：触发 `KJ_POOL_CONFIG_ASSERT(cond)`（`cond` 为假），
-  断言返回后函数返回 `false`，空闲链表保持不变。默认断言为空时，表现为
-  返回 `false`。这两项检查可分别通过 `KJ_POOL_CONFIG_CHECK_OWNERSHIP` 和
-  `KJ_POOL_CONFIG_CHECK_DOUBLE_PUT` 关闭。
+  断言返回后函数分别返回 `KJ_ERR_INVALID_PARAM`、`KJ_ERR_ALREADY_EXISTS`，
+  空闲链表保持不变。这两项检查可分别通过
+  `KJ_POOL_CONFIG_CHECK_OWNERSHIP` 和 `KJ_POOL_CONFIG_CHECK_DOUBLE_PUT` 关闭。
 - 开启 `KJ_POOL_CONFIG_CHECK_DOUBLE_PUT` 时，归还检查需要遍历空闲链表，
   单次 `kj_pool_put()` 的最坏复杂度为 O(`entry_count`)；池较大且归还频繁时
   可关闭该检查，把 `put` 恢复为 O(1)。
-- 关闭 `KJ_POOL_CONFIG_CHECK_OWNERSHIP` 后，组件也不再拦截对未初始化池的
-  归还；此时调用方必须先完成初始化，且只能传入合法的池内条目。
+- 关闭 `KJ_POOL_CONFIG_CHECK_OWNERSHIP` 后，组件不再检查条目归属和地址对齐；
+  此时调用方只能传入合法的池内条目。未初始化池的 `get`/`put` 始终返回
+  `KJ_ERR_INVALID_STATE`，与两项检查开关无关。
 - 把仍在使用的条目归还属于调用方错误：地址合法且不在空闲链表中，组件无法
   区分“已借出但他人仍在使用”和“可以归还”，会接受并破坏池的一致性。
-- `pool` 或 `entry` 为 `NULL` 时直接返回 `false`，不触发断言。
+- `pool`、`entry` 或 `entry_out` 为 `NULL` 时直接返回 `KJ_ERR_NULL`，
+  不触发断言。
 - `kj_pool_get()` 返回的条目内容是未初始化的，组件不清零。
 - 不提供剩余条目数、最大使用量等统计；需要时由上层自行维护。
 - FreeRTOS 版不支持 ISR 上下文，不提供 `FromISR` 接口；互斥量是非递归的，
@@ -232,9 +253,11 @@ python test_util/kjtest.py run -c kj_pool --report-dir component
 - 测试报告：`test_report.md`、`test_report.xml`（随组件提交）。
 - 共 8 个测试可执行文件、42 个 Unity 用例：
   - `test/test_pool.c`（10 项）：裸机版。初始化参数校验（空指针、零值、
-    条目过小、对齐、乘积溢出）、每个条目只返回一次且地址对齐、池空返回
-    `NULL`、归还后可重新获取、重复归还被拒绝且链表不被破坏、非法地址拒绝、
-    完整获取/归还循环、多池独立、空池和未初始化池的容错。
+    条目过小、对齐、乘积溢出）并断言具体错误码、每个条目只返回一次且地址
+    对齐、池空返回 `KJ_ERR_NO_MEM`、归还后可重新获取、重复归还返回
+    `KJ_ERR_ALREADY_EXISTS` 且链表不被破坏、非法地址返回
+    `KJ_ERR_INVALID_PARAM`、完整获取/归还循环、多池独立、空池和未初始化池
+    的容错。
   - `test/test_pool_freertos.c`（6 项）：FreeRTOS 版。静态互斥量创建、
     非法参数不创建、get/put 加解锁次数与 `portMAX_DELAY` 等待时间、
     非法归还后仍解锁、重复归还被拒绝且仍解锁、未初始化池不触碰互斥量。
@@ -243,8 +266,8 @@ python test_util/kjtest.py run -c kj_pool --report-dir component
     都恰好加锁解锁一次、重复归还仍加锁一次、空参数不加锁、两个池实例分别
     使用自己的 `lock_ctx`。
   - `test/test_pool_assert.c`（6 项）：断言注入。验证合法归还不会触发断言；
-    越界、未对齐、跨池归还、重复归还都会触发断言（条件为假）并返回 `false`；
-    重复归还后链表仍可完整取空；空参数不触发断言。
+    越界、未对齐、跨池归还、重复归还都会触发断言（条件为假）并返回对应
+    错误码；重复归还后链表仍可完整取空；空参数不触发断言。
   - `test/test_pool_config.c`：归还检查开关，同一份源码编译为 4 个可执行文件，
     每个 3 项：默认配置（两项检查都开）、仅关闭归属检查、仅关闭重复检查、
     两项都关闭。验证关闭后对应的错误不再被拒绝，合法归还始终成功。
@@ -288,3 +311,4 @@ FreeRTOS 版还需要对应 FreeRTOS 版本支持静态互斥量。
 | --- | --- | --- |
 | 0.1.0 | 2026-11-03 | 初始版本：统一 `kj_pool_*` 接口，裸机版与 FreeRTOS 静态互斥量版两种实现，支持按实例注入锁，无 deinit 和动态内存分配 |
 | 0.1.1 | 2026-11-03 | `kj_pool_put()` 增加跨池归还和重复归还检查，检测到后触发可注入的 `KJ_POOL_CONFIG_ASSERT`；两项检查可分别通过 `KJ_POOL_CONFIG_CHECK_OWNERSHIP`、`KJ_POOL_CONFIG_CHECK_DOUBLE_PUT` 关闭 |
+| 0.2.0 | 2026-11-04 | 接口返回值统一改用 `kj_common` 的 `kj_ret_t`：init 按原因返回对齐/长度/参数/溢出/内存错误；`kj_pool_get()` 改为通过 `entry_out` 输出条目，池空返回 `KJ_ERR_NO_MEM`；`kj_pool_put()` 对跨池归还有 `KJ_ERR_INVALID_PARAM`、重复归还有 `KJ_ERR_ALREADY_EXISTS`；未初始化池返回 `KJ_ERR_INVALID_STATE` |

@@ -40,15 +40,26 @@ void tearDown(void)
 {
 }
 
+static void *get_ok(kj_pool_t *pool)
+{
+    void *entry = NULL;
+
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pool_get(pool, &entry));
+    TEST_ASSERT_NOT_NULL(entry);
+
+    return entry;
+}
+
 static void test_valid_put_succeeds(void)
 {
     void *entry;
 
-    TEST_ASSERT_TRUE(kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
-    entry = kj_pool_get(&m_pool);
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK,
+                             kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    entry = get_ok(&m_pool);
     TEST_ASSERT_NOT_NULL(entry);
 
-    TEST_ASSERT_TRUE(kj_pool_put(&m_pool, entry));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pool_put(&m_pool, entry));
     TEST_ASSERT_EQUAL_INT(0, m_assert_count);
 }
 
@@ -61,17 +72,22 @@ static void test_foreign_put_depends_on_ownership_check(void)
     memset(&other_pool, 0, sizeof(other_pool));
     memset(other_mem, 0, sizeof(other_mem));
 
-    TEST_ASSERT_TRUE(kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
-    TEST_ASSERT_TRUE(kj_pool_init(&other_pool, other_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK,
+                             kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK,
+                             kj_pool_init(&other_pool,
+                                          other_mem,
+                                          TEST_ENTRY_SIZE,
+                                          TEST_ENTRY_COUNT));
 
-    entry = kj_pool_get(&other_pool);
+    entry = get_ok(&other_pool);
     TEST_ASSERT_NOT_NULL(entry);
 
 #if KJ_POOL_CONFIG_CHECK_OWNERSHIP
-    TEST_ASSERT_FALSE(kj_pool_put(&m_pool, entry));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_INVALID_PARAM, kj_pool_put(&m_pool, entry));
     TEST_ASSERT_EQUAL_INT(1, m_assert_count);
 #else
-    TEST_ASSERT_TRUE(kj_pool_put(&m_pool, entry));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pool_put(&m_pool, entry));
     TEST_ASSERT_EQUAL_INT(0, m_assert_count);
 #endif
 }
@@ -80,18 +96,19 @@ static void test_double_put_depends_on_double_check(void)
 {
     void *entry;
 
-    TEST_ASSERT_TRUE(kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
-    entry = kj_pool_get(&m_pool);
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK,
+                             kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    entry = get_ok(&m_pool);
     TEST_ASSERT_NOT_NULL(entry);
 
-    TEST_ASSERT_TRUE(kj_pool_put(&m_pool, entry));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pool_put(&m_pool, entry));
     TEST_ASSERT_EQUAL_INT(0, m_assert_count);
 
 #if KJ_POOL_CONFIG_CHECK_DOUBLE_PUT
-    TEST_ASSERT_FALSE(kj_pool_put(&m_pool, entry));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_ALREADY_EXISTS, kj_pool_put(&m_pool, entry));
     TEST_ASSERT_EQUAL_INT(1, m_assert_count);
 #else
-    TEST_ASSERT_TRUE(kj_pool_put(&m_pool, entry));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pool_put(&m_pool, entry));
     TEST_ASSERT_EQUAL_INT(0, m_assert_count);
 #endif
 }

@@ -18,13 +18,37 @@ void tearDown(void)
 {
 }
 
+static void init_ok(kj_pool_t *pool)
+{
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK,
+                             kj_pool_init(pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+}
+
+static void *get_ok(kj_pool_t *pool)
+{
+    void *entry = NULL;
+
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pool_get(pool, &entry));
+    TEST_ASSERT_NOT_NULL(entry);
+
+    return entry;
+}
+
+static void assert_get_empty(kj_pool_t *pool)
+{
+    void *entry = NULL;
+
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_NO_MEM, kj_pool_get(pool, &entry));
+    TEST_ASSERT_NULL(entry);
+}
+
 static void test_init_creates_static_mutex(void)
 {
     kj_pool_t pool;
 
     memset(&pool, 0, sizeof(pool));
 
-    TEST_ASSERT_TRUE(kj_pool_init(&pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    init_ok(&pool);
     TEST_ASSERT_EQUAL_INT(1, fake_sema_create_calls);
     TEST_ASSERT_TRUE(fake_sema_last_created == &pool.mutex_control);
     TEST_ASSERT_TRUE(pool.mutex == &pool.mutex_control);
@@ -37,10 +61,14 @@ static void test_init_rejects_invalid_args_without_creating_mutex(void)
 
     memset(&pool, 0, sizeof(pool));
 
-    TEST_ASSERT_FALSE(kj_pool_init(NULL, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
-    TEST_ASSERT_FALSE(kj_pool_init(&pool, NULL, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
-    TEST_ASSERT_FALSE(kj_pool_init(&pool, m_mem, 0u, TEST_ENTRY_COUNT));
-    TEST_ASSERT_FALSE(kj_pool_init(&pool, m_mem, TEST_ENTRY_SIZE, 0u));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_NULL,
+        kj_pool_init(NULL, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_NULL,
+        kj_pool_init(&pool, NULL, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_INVALID_LENGTH,
+        kj_pool_init(&pool, m_mem, 0u, TEST_ENTRY_COUNT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_INVALID_PARAM,
+        kj_pool_init(&pool, m_mem, TEST_ENTRY_SIZE, 0u));
 
     TEST_ASSERT_EQUAL_INT(0, fake_sema_create_calls);
 }
@@ -52,15 +80,14 @@ static void test_get_and_put_are_protected(void)
     uint32_t index;
 
     memset(&pool, 0, sizeof(pool));
-    TEST_ASSERT_TRUE(kj_pool_init(&pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    init_ok(&pool);
 
     for (index = 0u; index < TEST_ENTRY_COUNT; ++index)
     {
-        entries[index] = kj_pool_get(&pool);
-        TEST_ASSERT_NOT_NULL(entries[index]);
+        entries[index] = get_ok(&pool);
     }
 
-    TEST_ASSERT_NULL(kj_pool_get(&pool));
+    assert_get_empty(&pool);
     TEST_ASSERT_EQUAL_INT(TEST_ENTRY_COUNT + 1, fake_sema_take_calls);
     TEST_ASSERT_EQUAL_INT(TEST_ENTRY_COUNT + 1, fake_sema_give_calls);
     TEST_ASSERT_EQUAL_UINT32((uint32_t)portMAX_DELAY,
@@ -68,7 +95,7 @@ static void test_get_and_put_are_protected(void)
 
     for (index = 0u; index < TEST_ENTRY_COUNT; ++index)
     {
-        TEST_ASSERT_TRUE(kj_pool_put(&pool, entries[index]));
+        TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pool_put(&pool, entries[index]));
     }
 
     TEST_ASSERT_EQUAL_INT((TEST_ENTRY_COUNT * 2) + 1, fake_sema_take_calls);
@@ -80,12 +107,12 @@ static void test_put_rejects_invalid_entry_and_unlocks(void)
     kj_pool_t pool;
 
     memset(&pool, 0, sizeof(pool));
-    TEST_ASSERT_TRUE(kj_pool_init(&pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    init_ok(&pool);
 
     fake_sema_take_calls = 0;
     fake_sema_give_calls = 0;
 
-    TEST_ASSERT_FALSE(kj_pool_put(&pool, (void *)&m_mem[1]));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_INVALID_PARAM, kj_pool_put(&pool, (void *)&m_mem[1]));
     TEST_ASSERT_EQUAL_INT(1, fake_sema_take_calls);
     TEST_ASSERT_EQUAL_INT(1, fake_sema_give_calls);
 }
@@ -96,16 +123,15 @@ static void test_double_put_is_rejected_and_unlocks(void)
     void *entry;
 
     memset(&pool, 0, sizeof(pool));
-    TEST_ASSERT_TRUE(kj_pool_init(&pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    init_ok(&pool);
 
-    entry = kj_pool_get(&pool);
-    TEST_ASSERT_NOT_NULL(entry);
+    entry = get_ok(&pool);
 
     fake_sema_take_calls = 0;
     fake_sema_give_calls = 0;
 
-    TEST_ASSERT_TRUE(kj_pool_put(&pool, entry));
-    TEST_ASSERT_FALSE(kj_pool_put(&pool, entry));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pool_put(&pool, entry));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_ALREADY_EXISTS, kj_pool_put(&pool, entry));
     TEST_ASSERT_EQUAL_INT(2, fake_sema_take_calls);
     TEST_ASSERT_EQUAL_INT(2, fake_sema_give_calls);
 }
@@ -113,13 +139,15 @@ static void test_double_put_is_rejected_and_unlocks(void)
 static void test_uninitialized_pool_fails_without_locking(void)
 {
     kj_pool_t pool;
+    void *entry = m_mem;
 
     memset(&pool, 0, sizeof(pool));
 
-    TEST_ASSERT_NULL(kj_pool_get(&pool));
-    TEST_ASSERT_FALSE(kj_pool_put(&pool, m_mem));
-    TEST_ASSERT_FALSE(kj_pool_put(&pool, NULL));
-    TEST_ASSERT_NULL(kj_pool_get(NULL));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_INVALID_STATE, kj_pool_get(&pool, &entry));
+    TEST_ASSERT_NULL(entry);
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_INVALID_STATE, kj_pool_put(&pool, m_mem));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_NULL, kj_pool_put(&pool, NULL));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_NULL, kj_pool_get(NULL, &entry));
 
     TEST_ASSERT_EQUAL_INT(0, fake_sema_take_calls);
 }

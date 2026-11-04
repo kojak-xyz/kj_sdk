@@ -19,16 +19,37 @@ static uint32_t test_tick(void *ctx)
     return m_now_ms;
 }
 
+static kj_pt_t *add_ok(kj_pt_runner_t *runner,
+                       kj_pt_thread_fn_t thread_fn,
+                       void *ctx)
+{
+    kj_pt_t *pt = NULL;
+
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pt_runner_add(runner, thread_fn, ctx, &pt));
+    TEST_ASSERT_NOT_NULL(pt);
+
+    return pt;
+}
+
+static bool process_ok(kj_pt_runner_t *runner)
+{
+    bool non_empty = false;
+
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pt_runner_process(runner, &non_empty));
+
+    return non_empty;
+}
+
 void setUp(void)
 {
     memset(&m_runner, 0, sizeof(m_runner));
     m_now_ms = 0u;
 
-    TEST_ASSERT_TRUE(kj_pt_runner_init(&m_runner,
-                                       m_thread_mem,
-                                       (uint32_t)sizeof(m_thread_mem),
-                                       test_tick,
-                                       NULL));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pt_runner_init(&m_runner,
+                                                      m_thread_mem,
+                                                      (uint32_t)sizeof(m_thread_mem),
+                                                      test_tick,
+                                                      NULL));
 }
 
 void tearDown(void)
@@ -51,9 +72,9 @@ static char zero_sleep_thread(kj_pt_t *pt, void *ctx)
 static void test_sleep_zero_does_not_yield(void)
 {
     m_zero_stage = 0;
-    TEST_ASSERT_NOT_NULL(kj_pt_runner_add(&m_runner, zero_sleep_thread, NULL));
+    TEST_ASSERT_NOT_NULL(add_ok(&m_runner, zero_sleep_thread, NULL));
 
-    TEST_ASSERT_TRUE(kj_pt_runner_process(&m_runner));
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
     TEST_ASSERT_EQUAL_INT(2, m_zero_stage);
     TEST_ASSERT_EQUAL_UINT32(KJ_PT_NO_TIMEOUT, kj_pt_runner_next_timeout_ms(&m_runner));
 }
@@ -75,21 +96,21 @@ static void test_sleep_deadline_recorded_once(void)
     m_deadline_done = 0;
     m_now_ms = 10u;
 
-    TEST_ASSERT_NOT_NULL(kj_pt_runner_add(&m_runner, deadline_thread, NULL));
+    TEST_ASSERT_NOT_NULL(add_ok(&m_runner, deadline_thread, NULL));
 
-    TEST_ASSERT_TRUE(kj_pt_runner_process(&m_runner));
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
     TEST_ASSERT_EQUAL_INT(0, m_deadline_done);
     TEST_ASSERT_EQUAL_UINT32(100u, kj_pt_runner_next_timeout_ms(&m_runner));
 
     m_now_ms = 60u;
-    TEST_ASSERT_TRUE(kj_pt_runner_process(&m_runner));
-    TEST_ASSERT_TRUE(kj_pt_runner_process(&m_runner));
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
     TEST_ASSERT_EQUAL_INT(0, m_deadline_done);
     TEST_ASSERT_EQUAL_UINT32(50u, kj_pt_runner_next_timeout_ms(&m_runner));
 
     m_now_ms = 110u;
     TEST_ASSERT_EQUAL_UINT32(0u, kj_pt_runner_next_timeout_ms(&m_runner));
-    TEST_ASSERT_TRUE(kj_pt_runner_process(&m_runner));
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
     TEST_ASSERT_EQUAL_INT(1, m_deadline_done);
     TEST_ASSERT_EQUAL_UINT32(KJ_PT_NO_TIMEOUT, kj_pt_runner_next_timeout_ms(&m_runner));
 }
@@ -131,19 +152,19 @@ static void test_tick_context_is_passed(void)
     tick_ctx.calls = 0;
     m_ctx_done = 0;
 
-    TEST_ASSERT_TRUE(kj_pt_runner_init(&runner,
-                                       mem,
-                                       (uint32_t)sizeof(mem),
-                                       tick_with_ctx,
-                                       &tick_ctx));
-    TEST_ASSERT_NOT_NULL(kj_pt_runner_add(&runner, ctx_sleep_thread, NULL));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pt_runner_init(&runner,
+                                                      mem,
+                                                      (uint32_t)sizeof(mem),
+                                                      tick_with_ctx,
+                                                      &tick_ctx));
+    TEST_ASSERT_NOT_NULL(add_ok(&runner, ctx_sleep_thread, NULL));
 
-    TEST_ASSERT_TRUE(kj_pt_runner_process(&runner));
+    TEST_ASSERT_TRUE(process_ok(&runner));
     TEST_ASSERT_TRUE(tick_ctx.calls > 0);
     TEST_ASSERT_EQUAL_INT(0, m_ctx_done);
 
     tick_ctx.now = 10u;
-    TEST_ASSERT_TRUE(kj_pt_runner_process(&runner));
+    TEST_ASSERT_TRUE(process_ok(&runner));
     TEST_ASSERT_EQUAL_INT(1, m_ctx_done);
 }
 
@@ -177,10 +198,10 @@ static void test_condition_wait_does_not_affect_timeout(void)
     m_condition_done = 0;
     m_sleeper_done = 0;
 
-    TEST_ASSERT_NOT_NULL(kj_pt_runner_add(&m_runner, condition_thread, NULL));
-    TEST_ASSERT_NOT_NULL(kj_pt_runner_add(&m_runner, sleeper_thread, NULL));
+    TEST_ASSERT_NOT_NULL(add_ok(&m_runner, condition_thread, NULL));
+    TEST_ASSERT_NOT_NULL(add_ok(&m_runner, sleeper_thread, NULL));
 
-    TEST_ASSERT_TRUE(kj_pt_runner_process(&m_runner));
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
     TEST_ASSERT_EQUAL_INT(0, m_condition_done);
     TEST_ASSERT_EQUAL_INT(0, m_sleeper_done);
 
@@ -188,7 +209,7 @@ static void test_condition_wait_does_not_affect_timeout(void)
     TEST_ASSERT_EQUAL_UINT32(100u, kj_pt_runner_next_timeout_ms(&m_runner));
 
     m_condition = true;
-    TEST_ASSERT_TRUE(kj_pt_runner_process(&m_runner));
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
     TEST_ASSERT_EQUAL_INT(1, m_condition_done);
     TEST_ASSERT_EQUAL_INT(0, m_sleeper_done);
     TEST_ASSERT_EQUAL_UINT32(100u, kj_pt_runner_next_timeout_ms(&m_runner));

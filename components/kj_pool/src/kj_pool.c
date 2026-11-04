@@ -1,8 +1,7 @@
 #include "kj_pool.h"
 
+#include <stdbool.h>
 #include <stddef.h>
-
-#include "kj_common.h"
 
 /* 空闲链表节点，直接存放在空闲条目的起始位置。 */
 typedef struct kj_pool_free_node
@@ -16,37 +15,44 @@ typedef struct kj_pool_free_node
  */
 KJ_STATIC_ASSERT(sizeof(kj_pool_free_node_t) == sizeof(void *));
 
-static bool kj_pool_args_valid(const kj_pool_t *pool,
-                               const void *mem,
-                               uint32_t entry_size,
-                               uint32_t entry_count)
+static kj_ret_t kj_pool_check_args(const kj_pool_t *pool,
+                                   const void *mem,
+                                   uint32_t entry_size,
+                                   uint32_t entry_count)
 {
-    if ((pool == NULL) || (mem == NULL) || (entry_size == 0u) || (entry_count == 0u))
+    if ((pool == NULL) || (mem == NULL))
     {
-        return false;
+        return KJ_ERR_NULL;
     }
 
-    if (entry_size < (uint32_t)sizeof(kj_pool_free_node_t))
+    if ((entry_size < (uint32_t)sizeof(kj_pool_free_node_t)) ||
+        ((entry_size % (uint32_t)sizeof(void *)) != 0u))
     {
-        return false;
+        return KJ_ERR_INVALID_LENGTH;
     }
 
-    if ((entry_size % (uint32_t)sizeof(void *)) != 0u)
+    if (entry_count == 0u)
     {
-        return false;
+        return KJ_ERR_INVALID_PARAM;
     }
 
     if (((uintptr_t)mem % (uintptr_t)sizeof(void *)) != 0u)
     {
-        return false;
+        return KJ_ERR_INVALID_ADDR;
     }
 
     if (entry_count > (UINT32_MAX / entry_size))
     {
-        return false;
+        return KJ_ERR_DATA_SIZE;
     }
 
-    return true;
+    return KJ_OK;
+}
+
+/* 通过存储区指针和容量判断池是否已完成初始化。 */
+static bool kj_pool_is_ready(const kj_pool_t *pool)
+{
+    return (pool->mem != NULL) && (pool->entry_size != 0u) && (pool->entry_count != 0u);
 }
 
 static void kj_pool_build_free_list(kj_pool_t *pool)
@@ -157,11 +163,13 @@ static void kj_pool_unlock(kj_pool_t *pool)
 
 #endif /* KJ_POOL_CONFIG_USE_FREERTOS */
 
-bool kj_pool_init(kj_pool_t *pool, void *mem, uint32_t entry_size, uint32_t entry_count)
+kj_ret_t kj_pool_init(kj_pool_t *pool, void *mem, uint32_t entry_size, uint32_t entry_count)
 {
-    if (!kj_pool_args_valid(pool, mem, entry_size, entry_count))
+    kj_ret_t ret = kj_pool_check_args(pool, mem, entry_size, entry_count);
+
+    if (ret != KJ_OK)
     {
-        return false;
+        return ret;
     }
 
     pool->mem = (uint8_t *)mem;
@@ -173,25 +181,40 @@ bool kj_pool_init(kj_pool_t *pool, void *mem, uint32_t entry_size, uint32_t entr
     pool->mutex = xSemaphoreCreateMutexStatic(&pool->mutex_control);
     if (pool->mutex == NULL)
     {
-        return false;
+        /* 初始化失败后池必须处于不可用状态，避免残留半初始化的字段。 */
+        pool->mem = NULL;
+        pool->entry_size = 0u;
+        pool->entry_count = 0u;
+        pool->free_list = NULL;
+        return KJ_ERR_NO_MEM;
     }
 #endif
 
-    return true;
+    return KJ_OK;
 }
 
-void *kj_pool_get(kj_pool_t *pool)
+kj_ret_t kj_pool_get(kj_pool_t *pool, void **entry_out)
 {
     void *entry = NULL;
 
-    if (pool == NULL)
+    if (entry_out != NULL)
     {
-        return NULL;
+        *entry_out = NULL;
+    }
+
+    if ((pool == NULL) || (entry_out == NULL))
+    {
+        return KJ_ERR_NULL;
+    }
+
+    if (!kj_pool_is_ready(pool))
+    {
+        return KJ_ERR_INVALID_STATE;
     }
 
     if (!kj_pool_lock(pool))
     {
-        return NULL;
+        return KJ_ERR_INVALID_STATE;
     }
 
     if (pool->free_list != NULL)
@@ -202,22 +225,33 @@ void *kj_pool_get(kj_pool_t *pool)
 
     kj_pool_unlock(pool);
 
-    return entry;
+    if (entry == NULL)
+    {
+        return KJ_ERR_NO_MEM;
+    }
+
+    *entry_out = entry;
+    return KJ_OK;
 }
 
-bool kj_pool_put(kj_pool_t *pool, void *entry)
+kj_ret_t kj_pool_put(kj_pool_t *pool, void *entry)
 {
-    bool put = false;
+    kj_ret_t ret = KJ_OK;
     bool allowed = true;
 
     if ((pool == NULL) || (entry == NULL))
     {
-        return false;
+        return KJ_ERR_NULL;
+    }
+
+    if (!kj_pool_is_ready(pool))
+    {
+        return KJ_ERR_INVALID_STATE;
     }
 
     if (!kj_pool_lock(pool))
     {
-        return false;
+        return KJ_ERR_INVALID_STATE;
     }
 
 #if KJ_POOL_CONFIG_CHECK_OWNERSHIP
@@ -225,6 +259,7 @@ bool kj_pool_put(kj_pool_t *pool, void *entry)
     {
         KJ_POOL_CONFIG_ASSERT(0);
         allowed = false;
+        ret = KJ_ERR_INVALID_PARAM;
     }
 #endif
 
@@ -233,6 +268,7 @@ bool kj_pool_put(kj_pool_t *pool, void *entry)
     {
         KJ_POOL_CONFIG_ASSERT(0);
         allowed = false;
+        ret = KJ_ERR_ALREADY_EXISTS;
     }
 #endif
 
@@ -242,10 +278,9 @@ bool kj_pool_put(kj_pool_t *pool, void *entry)
 
         node->next = (kj_pool_free_node_t *)pool->free_list;
         pool->free_list = node;
-        put = true;
     }
 
     kj_pool_unlock(pool);
 
-    return put;
+    return ret;
 }

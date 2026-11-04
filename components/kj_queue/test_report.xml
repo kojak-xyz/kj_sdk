@@ -1,39 +1,39 @@
 <?xml version='1.0' encoding='utf-8'?>
-<testsuites><testsuite name="(empty)" tests="3" failures="0" disabled="0" skipped="0" hostname="" time="0" timestamp="2026-11-03T15:08:57">
-	<testcase name="kj_queue/test_queue" classname="kj_queue/test_queue" time="0.0102029" status="run">
+<testsuites><testsuite name="(empty)" tests="3" failures="0" disabled="0" skipped="0" hostname="" time="0" timestamp="2026-11-04T12:25:40"><testcase name="kj_queue/test_queue" classname="kj_queue/test_queue" time="0.0121702" status="run">
 		<properties>
 			<property name="cmake_labels" value="kj_queue" />
 		</properties>
-		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue.c:212:test_init_rejects_invalid_args:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue.c:213:test_init_rejects_size_overflow:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue.c:214:test_fifo_order_and_full:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue.c:215:test_dequeue_empty_leaves_output_unchanged:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue.c:216:test_wraparound_keeps_order:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue.c:217:test_single_item_queue:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue.c:218:test_independent_queues:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue.c:219:test_writes_stay_inside_buffer:PASS
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue.c:213:test_init_rejects_invalid_args:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue.c:214:test_init_rejects_size_overflow:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue.c:215:test_fifo_order_and_full:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue.c:216:test_dequeue_empty_leaves_output_unchanged:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue.c:217:test_wraparound_keeps_order:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue.c:218:test_single_item_queue:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue.c:219:test_independent_queues:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue.c:220:test_writes_stay_inside_buffer:PASS
 
 -----------------------
 8 Tests 0 Failures 0 Ignored 
 OK
 </system-out>
 	</testcase>
-	<testcase name="kj_queue/test_queue_freertos" classname="kj_queue/test_queue_freertos" time="0.0074159" status="run">
+	<testcase name="kj_queue/test_queue_freertos" classname="kj_queue/test_queue_freertos" time="0.0106361" status="run">
 		<properties>
 			<property name="cmake_labels" value="kj_queue" />
 		</properties>
-		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue_freertos.c:113:test_init_passes_parameters_to_freertos:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue_freertos.c:114:test_init_rejects_invalid_args_without_creating:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue_freertos.c:115:test_enqueue_dequeue_fifo:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue_freertos.c:116:test_timeout_is_forwarded:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue_freertos.c:117:test_operations_on_uninitialized_queue_fail:PASS
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue_freertos.c:139:test_init_passes_parameters_to_freertos:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue_freertos.c:140:test_init_rejects_invalid_args_without_creating:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue_freertos.c:141:test_enqueue_dequeue_fifo:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue_freertos.c:142:test_timeout_is_forwarded:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue_freertos.c:143:test_operations_on_uninitialized_queue_fail:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue_freertos.c:144:test_wait_timeout_reports_timeout:PASS
 
 -----------------------
-5 Tests 0 Failures 0 Ignored 
+6 Tests 0 Failures 0 Ignored 
 OK
 </system-out>
 	</testcase>
-	<testcase name="kj_queue/test_queue_lock" classname="kj_queue/test_queue_lock" time="0.0047439" status="run">
+	<testcase name="kj_queue/test_queue_lock" classname="kj_queue/test_queue_lock" time="0.0106142" status="run">
 		<properties>
 			<property name="cmake_labels" value="kj_queue" />
 		</properties>
@@ -49,4 +49,4 @@ C:\kojak_misc\document\kj_sdk\components\kj_queue\test\test_queue_lock.c:130:tes
 OK
 </system-out>
 	</testcase>
-</testsuite></testsuites>
+	</testsuite></testsuites>

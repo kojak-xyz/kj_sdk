@@ -45,7 +45,7 @@ static void test_init_does_not_lock(void)
     kj_queue_t queue;
     uint8_t mem[sizeof(item_t)];
 
-    TEST_ASSERT_TRUE(kj_queue_init(&queue, (uint32_t)sizeof(item_t), 1u, mem));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_queue_init(&queue, (uint32_t)sizeof(item_t), 1u, mem));
     TEST_ASSERT_EQUAL_INT(0, m_lock_count);
     TEST_ASSERT_EQUAL_INT(0, m_unlock_count);
 }
@@ -56,9 +56,9 @@ static void test_enqueue_locks_once(void)
     uint8_t mem[sizeof(item_t)];
     item_t item = { { 1u, 2u, 3u, 4u } };
 
-    TEST_ASSERT_TRUE(kj_queue_init(&queue, (uint32_t)sizeof(item_t), 1u, mem));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_queue_init(&queue, (uint32_t)sizeof(item_t), 1u, mem));
 
-    TEST_ASSERT_TRUE(kj_queue_enqueue(&queue, &item, KJ_QUEUE_NO_WAIT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_queue_enqueue(&queue, &item, KJ_QUEUE_NO_WAIT));
     TEST_ASSERT_EQUAL_INT(1, m_lock_count);
     TEST_ASSERT_EQUAL_INT(1, m_unlock_count);
 }
@@ -70,12 +70,12 @@ static void test_dequeue_locks_once(void)
     item_t item = { { 1u, 2u, 3u, 4u } };
     item_t out;
 
-    TEST_ASSERT_TRUE(kj_queue_init(&queue, (uint32_t)sizeof(item_t), 1u, mem));
-    TEST_ASSERT_TRUE(kj_queue_enqueue(&queue, &item, KJ_QUEUE_NO_WAIT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_queue_init(&queue, (uint32_t)sizeof(item_t), 1u, mem));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_queue_enqueue(&queue, &item, KJ_QUEUE_NO_WAIT));
     m_lock_count = 0;
     m_unlock_count = 0;
 
-    TEST_ASSERT_TRUE(kj_queue_dequeue(&queue, &out, KJ_QUEUE_NO_WAIT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_queue_dequeue(&queue, &out, KJ_QUEUE_NO_WAIT));
     TEST_ASSERT_EQUAL_INT(1, m_lock_count);
     TEST_ASSERT_EQUAL_INT(1, m_unlock_count);
 }
@@ -86,12 +86,12 @@ static void test_full_enqueue_still_locks_once(void)
     uint8_t mem[sizeof(item_t)];
     item_t item = { { 1u, 2u, 3u, 4u } };
 
-    TEST_ASSERT_TRUE(kj_queue_init(&queue, (uint32_t)sizeof(item_t), 1u, mem));
-    TEST_ASSERT_TRUE(kj_queue_enqueue(&queue, &item, KJ_QUEUE_NO_WAIT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_queue_init(&queue, (uint32_t)sizeof(item_t), 1u, mem));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_queue_enqueue(&queue, &item, KJ_QUEUE_NO_WAIT));
     m_lock_count = 0;
     m_unlock_count = 0;
 
-    TEST_ASSERT_FALSE(kj_queue_enqueue(&queue, &item, KJ_QUEUE_NO_WAIT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_BUSY, kj_queue_enqueue(&queue, &item, KJ_QUEUE_NO_WAIT));
     TEST_ASSERT_EQUAL_INT(1, m_lock_count);
     TEST_ASSERT_EQUAL_INT(1, m_unlock_count);
 }
@@ -102,9 +102,9 @@ static void test_empty_dequeue_still_locks_once(void)
     uint8_t mem[sizeof(item_t)];
     item_t out;
 
-    TEST_ASSERT_TRUE(kj_queue_init(&queue, (uint32_t)sizeof(item_t), 1u, mem));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_queue_init(&queue, (uint32_t)sizeof(item_t), 1u, mem));
 
-    TEST_ASSERT_FALSE(kj_queue_dequeue(&queue, &out, KJ_QUEUE_NO_WAIT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_NOT_FOUND, kj_queue_dequeue(&queue, &out, KJ_QUEUE_NO_WAIT));
     TEST_ASSERT_EQUAL_INT(1, m_lock_count);
     TEST_ASSERT_EQUAL_INT(1, m_unlock_count);
 }
@@ -113,8 +113,8 @@ static void test_invalid_args_do_not_lock(void)
 {
     item_t item = { { 1u, 2u, 3u, 4u } };
 
-    TEST_ASSERT_FALSE(kj_queue_enqueue(NULL, &item, KJ_QUEUE_NO_WAIT));
-    TEST_ASSERT_FALSE(kj_queue_dequeue(NULL, &item, KJ_QUEUE_NO_WAIT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_NULL, kj_queue_enqueue(NULL, &item, KJ_QUEUE_NO_WAIT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_NULL, kj_queue_dequeue(NULL, &item, KJ_QUEUE_NO_WAIT));
     TEST_ASSERT_EQUAL_INT(0, m_lock_count);
     TEST_ASSERT_EQUAL_INT(0, m_unlock_count);
 }

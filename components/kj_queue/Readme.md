@@ -25,9 +25,11 @@ static kj_queue_t queue;
 
 void init(void)
 {
-    if (!kj_queue_init(&queue, ITEM_SIZE, ITEM_COUNT, queue_mem))
+    kj_ret_t ret = kj_queue_init(&queue, ITEM_SIZE, ITEM_COUNT, queue_mem);
+
+    if (ret != KJ_OK)
     {
-        /* 参数非法或初始化失败 */
+        /* 参数非法或初始化失败，ret 为具体错误码 */
     }
 }
 
@@ -36,7 +38,7 @@ void send(const void *item)
     (void)kj_queue_enqueue(&queue, item, KJ_QUEUE_NO_WAIT);
 }
 
-bool receive(void *item)
+kj_ret_t receive(void *item)
 {
     return kj_queue_dequeue(&queue, item, KJ_QUEUE_NO_WAIT);
 }
@@ -44,11 +46,28 @@ bool receive(void *item)
 
 | 接口 | 说明 |
 | --- | --- |
-| `kj_queue_init(queue, item_size, item_count, mem)` | 初始化队列，成功后队列为空；返回 `bool` |
-| `kj_queue_enqueue(queue, item, timeout_ticks)` | 入队；队列满返回 `false` |
-| `kj_queue_dequeue(queue, item_out, timeout_ticks)` | 出队；队列空返回 `false`，且不修改 `item_out` |
+| `kj_queue_init(queue, item_size, item_count, mem)` | 初始化队列，成功后队列为空；返回 `kj_ret_t` |
+| `kj_queue_enqueue(queue, item, timeout_ticks)` | 入队；队列满返回 `KJ_ERR_BUSY`，FreeRTOS 等待超时返回 `KJ_ERR_TIMEOUT` |
+| `kj_queue_dequeue(queue, item_out, timeout_ticks)` | 出队；队列空返回 `KJ_ERR_NOT_FOUND`（不修改 `item_out`），FreeRTOS 等待超时返回 `KJ_ERR_TIMEOUT` |
 | `KJ_QUEUE_NO_WAIT` | 不等待（值为 `0`） |
 | `KJ_QUEUE_WAIT_FOREVER` | 永久等待；FreeRTOS 实现映射为 `portMAX_DELAY`，裸机实现忽略 |
+
+接口统一返回 `kj_common` 的 `kj_ret_t`（`KJ_OK` 为 0）。常用错误码：
+
+| 错误码 | 出现场景 |
+| --- | --- |
+| `KJ_ERR_NULL` | `queue`、`mem`、`item` 或 `item_out` 为 `NULL` |
+| `KJ_ERR_INVALID_LENGTH` | `item_size` 为 0 |
+| `KJ_ERR_INVALID_PARAM` | `item_count` 为 0 |
+| `KJ_ERR_DATA_SIZE` | `item_size * item_count` 超出 `uint32_t`（仅裸机实现检查） |
+| `KJ_ERR_INVALID_STATE` | 队列未初始化（裸机看存储区字段，FreeRTOS 看句柄） |
+| `KJ_ERR_BUSY` | 队列已满且不等待 |
+| `KJ_ERR_NOT_FOUND` | 队列为空且不等待 |
+| `KJ_ERR_TIMEOUT` | FreeRTOS 实现等待超时 |
+| `KJ_ERR_NO_MEM` | FreeRTOS 静态队列创建失败 |
+
+`KJ_ERR_BUSY` 和 `KJ_ERR_NOT_FOUND` 是正常结果，不是内部故障；不需要区分原因时
+可以用 `!= KJ_OK` 统一判断。
 
 命名统一使用组件名作为前缀：类型 `kj_queue_t`，函数 `kj_queue_*`，宏 `KJ_QUEUE_*`。
 
@@ -181,12 +200,13 @@ python test_util/kjtest.py run -c kj_queue --report-dir component
 ```
 
 - 测试报告：`test_report.md`、`test_report.xml`（随组件提交）。
-- 共 3 个测试可执行文件、19 个 Unity 用例：
-  - `test/test_queue.c`（8 项）：裸机实现。初始化参数校验、溢出检查、
-    FIFO 顺序、满/空判断、出队为空时不修改输出、环绕、单元素队列、
+- 共 3 个测试可执行文件、20 个 Unity 用例：
+  - `test/test_queue.c`（8 项）：裸机实现。初始化参数校验（空指针、零值、
+    溢出）、FIFO 顺序、满/空错误码、出队为空时不修改输出、环绕、单元素队列、
     多队列独立、缓冲区边界。
-  - `test/test_queue_freertos.c`（5 项）：FreeRTOS 适配层。初始化参数透传、
-    非法参数不调用创建、FIFO、超时参数透传、未初始化队列的容错。
+  - `test/test_queue_freertos.c`（6 项）：FreeRTOS 适配层。初始化参数透传、
+    非法参数不调用创建、FIFO、超时参数透传、未初始化队列的容错、
+    满/空时的 `KJ_ERR_BUSY`/`KJ_ERR_NOT_FOUND` 与等待超时的 `KJ_ERR_TIMEOUT`。
     使用 `test/fake/` 下的最小 FreeRTOS 静态队列桩，不依赖真实 RTOS。
   - `test/test_queue_lock.c`（6 项）：锁注入。验证成功/失败路径都恰好
     加锁、解锁一次，参数非法时不加锁。
@@ -229,3 +249,4 @@ FreeRTOS 实现还需要对应 FreeRTOS 版本支持静态队列分配。
 | 版本 | 日期 | 说明 |
 | --- | --- | --- |
 | 0.1.0 | 2026-11-03 | 初始版本：统一 `kj_queue_*` 接口，裸机环形缓冲与 FreeRTOS 静态队列两种实现，支持锁注入，无 deinit 和动态内存分配 |
+| 0.2.0 | 2026-11-04 | 接口返回值统一改用 `kj_common` 的 `kj_ret_t`：初始化按原因返回 `KJ_ERR_NULL`/`KJ_ERR_INVALID_LENGTH`/`KJ_ERR_INVALID_PARAM`/`KJ_ERR_DATA_SIZE`/`KJ_ERR_NO_MEM`；队列满返回 `KJ_ERR_BUSY`、队列空返回 `KJ_ERR_NOT_FOUND`、FreeRTOS 等待超时返回 `KJ_ERR_TIMEOUT`；补充未初始化检查 |

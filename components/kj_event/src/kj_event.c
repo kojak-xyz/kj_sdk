@@ -141,7 +141,7 @@ static bool subscriber_matches(const kj_event_bus_t *bus,
 
 static kj_ret_t queue_slot(kj_event_bus_t *bus, const kj_event_slot_t *slot, uint32_t timeout_ticks)
 {
-    if (!kj_queue_enqueue(&bus->queue, slot, timeout_ticks))
+    if (kj_queue_enqueue(&bus->queue, slot, timeout_ticks) != KJ_OK)
     {
         return KJ_ERR_NO_MEM;
     }
@@ -157,7 +157,7 @@ static void drain_queue(kj_event_bus_t *bus)
 {
     kj_event_slot_t slot;
 
-    while (kj_queue_dequeue(&bus->queue, &slot, KJ_EVENT_NO_WAIT))
+    while (kj_queue_dequeue(&bus->queue, &slot, KJ_EVENT_NO_WAIT) == KJ_OK)
     {
         if ((slot.is_ref != 0u) && (slot.data.ref.release != NULL))
         {
@@ -210,10 +210,10 @@ kj_ret_t kj_event_init(kj_event_bus_t *bus, uint8_t local_addr)
     bus->topic_name_count = 0u;
 #endif
 
-    if (!kj_queue_init(&bus->queue,
-                       (uint32_t)sizeof(kj_event_slot_t),
-                       (uint32_t)KJ_EVENT_CONFIG_QUEUE_ITEM_MAX,
-                       bus->queue_mem.bytes))
+    if (kj_queue_init(&bus->queue,
+                      (uint32_t)sizeof(kj_event_slot_t),
+                      (uint32_t)KJ_EVENT_CONFIG_QUEUE_ITEM_MAX,
+                      bus->queue_mem.bytes) != KJ_OK)
     {
         return KJ_ERR_INTERNAL;
     }
@@ -419,7 +419,7 @@ bool kj_event_process(kj_event_bus_t *bus, uint32_t timeout_ticks)
         return false;
     }
 
-    if (!kj_queue_dequeue(&bus->queue, &slot, timeout_ticks))
+    if (kj_queue_dequeue(&bus->queue, &slot, timeout_ticks) != KJ_OK)
     {
         return false;
     }

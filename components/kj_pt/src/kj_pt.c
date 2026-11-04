@@ -81,7 +81,7 @@ static void kj_pt_apply_adds(kj_pt_runner_t *runner)
     kj_pt_t *pt;
     kj_pt_thread_entry_t *entry;
 
-    while (kj_queue_dequeue(&runner->add_queue, &pt, KJ_QUEUE_NO_WAIT))
+    while (kj_queue_dequeue(&runner->add_queue, &pt, KJ_QUEUE_NO_WAIT) == KJ_OK)
     {
         if (pt == NULL)
         {
@@ -111,18 +111,19 @@ static void kj_pt_reap_removed(kj_pt_runner_t *runner)
     }
 }
 
-bool kj_pt_runner_init(kj_pt_runner_t *runner,
-                       void *thread_mem,
-                       uint32_t thread_mem_size,
-                       kj_pt_tick_fn_t tick_fn,
-                       void *tick_ctx)
+kj_ret_t kj_pt_runner_init(kj_pt_runner_t *runner,
+                           void *thread_mem,
+                           uint32_t thread_mem_size,
+                           kj_pt_tick_fn_t tick_fn,
+                           void *tick_ctx)
 {
     uint32_t entry_size;
     uint32_t entry_count;
+    kj_ret_t ret;
 
     if (runner == NULL)
     {
-        return false;
+        return KJ_ERR_NULL;
     }
 
     /* 初始化失败后 runner 必须处于不可用状态，避免残留旧句柄。 */
@@ -135,13 +136,18 @@ bool kj_pt_runner_init(kj_pt_runner_t *runner,
 
     if ((thread_mem == NULL) || (tick_fn == NULL))
     {
-        return false;
+        return KJ_ERR_NULL;
+    }
+
+    if (((uintptr_t)thread_mem % (uintptr_t)sizeof(void *)) != 0u)
+    {
+        return KJ_ERR_INVALID_ADDR;
     }
 
     entry_size = (uint32_t)sizeof(kj_pt_thread_entry_t);
     if (thread_mem_size < entry_size)
     {
-        return false;
+        return KJ_ERR_INVALID_LENGTH;
     }
     entry_count = thread_mem_size / entry_size;
 
@@ -153,36 +159,38 @@ bool kj_pt_runner_init(kj_pt_runner_t *runner,
     runner->wake_pending = 0u;
 #endif
 
-    if (!kj_pool_init(&runner->thread_pool, thread_mem, entry_size, entry_count))
+    /* 参数已在上方校验；池失败只可能来自静态互斥量创建。 */
+    ret = kj_pool_init(&runner->thread_pool, thread_mem, entry_size, entry_count);
+    if (ret != KJ_OK)
     {
-        return false;
+        return ret;
     }
 
-    if (!kj_queue_init(&runner->add_queue,
-                       (uint32_t)sizeof(kj_pt_t *),
-                       (uint32_t)KJ_PT_CONFIG_ADD_QUEUE_DEPTH,
-                       (void *)runner->add_queue_storage.bytes))
+    if (kj_queue_init(&runner->add_queue,
+                      (uint32_t)sizeof(kj_pt_t *),
+                      (uint32_t)KJ_PT_CONFIG_ADD_QUEUE_DEPTH,
+                      (void *)runner->add_queue_storage.bytes) != KJ_OK)
     {
-        return false;
+        return KJ_ERR_INTERNAL;
     }
 
 #if KJ_PT_CONFIG_USE_FREERTOS
     runner->lock = xSemaphoreCreateMutexStatic(&runner->lock_control);
     if (runner->lock == NULL)
     {
-        return false;
+        return KJ_ERR_NO_MEM;
     }
 
     runner->wake = xSemaphoreCreateBinaryStatic(&runner->wake_control);
     if (runner->wake == NULL)
     {
-        return false;
+        return KJ_ERR_NO_MEM;
     }
 #endif
 
     runner->initialized = 1u;
 
-    return true;
+    return KJ_OK;
 }
 
 uint32_t kj_pt_thread_entry_size(void)
@@ -190,152 +198,216 @@ uint32_t kj_pt_thread_entry_size(void)
     return (uint32_t)sizeof(kj_pt_thread_entry_t);
 }
 
-kj_pt_t *kj_pt_runner_add(kj_pt_runner_t *runner,
+kj_ret_t kj_pt_runner_add(kj_pt_runner_t *runner,
                           kj_pt_thread_fn_t thread_fn,
-                          void *ctx)
+                          void *ctx,
+                          kj_pt_t **pt_out)
 {
     kj_pt_thread_entry_t *entry;
-    kj_pt_t *pt = NULL;
+    kj_pt_t *pt;
+    kj_ret_t ret = KJ_OK;
 
-    if ((runner == NULL) || (thread_fn == NULL))
+    if (pt_out != NULL)
     {
-        return NULL;
+        *pt_out = NULL;
+    }
+
+    if ((runner == NULL) || (thread_fn == NULL) || (pt_out == NULL))
+    {
+        return KJ_ERR_NULL;
     }
 
     if (!kj_pt_lock(runner))
     {
-        return NULL;
+        return KJ_ERR_INVALID_STATE;
     }
 
     if (runner->initialized == 0)
     {
-        kj_pt_unlock(runner);
-        return NULL;
+        ret = KJ_ERR_INVALID_STATE;
     }
-
-    entry = (kj_pt_thread_entry_t *)kj_pool_get(&runner->thread_pool);
-    if (entry != NULL)
+    else
     {
-        entry->thread_fn = thread_fn;
-        entry->ctx = ctx;
-        entry->pt.lc = 0u;
-        entry->pt.flags = 0u;
-        entry->pt.deadline_ms = 0u;
-        entry->pt.remove_requested = 0u;
-        entry->pt.suspended = 0u;
-        entry->pt.runner = runner;
-        kj_dlink_init(&entry->node);
+        void *entry_mem = NULL;
 
-        pt = &entry->pt;
-        if (!kj_queue_enqueue(&runner->add_queue, &pt, KJ_QUEUE_NO_WAIT))
+        if (kj_pool_get(&runner->thread_pool, &entry_mem) != KJ_OK)
         {
-            pt = NULL;
-            (void)kj_pool_put(&runner->thread_pool, entry);
+            ret = KJ_ERR_NO_MEM;
         }
         else
         {
-            kj_pt_wake(runner);
+            entry = (kj_pt_thread_entry_t *)entry_mem;
+            entry->thread_fn = thread_fn;
+            entry->ctx = ctx;
+            entry->pt.lc = 0u;
+            entry->pt.flags = 0u;
+            entry->pt.deadline_ms = 0u;
+            entry->pt.remove_requested = 0u;
+            entry->pt.suspended = 0u;
+            entry->pt.runner = runner;
+            kj_dlink_init(&entry->node);
+
+            pt = &entry->pt;
+            if (kj_queue_enqueue(&runner->add_queue, &pt, KJ_QUEUE_NO_WAIT) != KJ_OK)
+            {
+                (void)kj_pool_put(&runner->thread_pool, entry);
+                ret = KJ_ERR_BUSY;
+            }
+            else
+            {
+                *pt_out = pt;
+                kj_pt_wake(runner);
+            }
         }
     }
 
     kj_pt_unlock(runner);
 
-    return pt;
+    return ret;
 }
 
-bool kj_pt_runner_remove(kj_pt_runner_t *runner, kj_pt_t *pt)
+kj_ret_t kj_pt_runner_remove(kj_pt_runner_t *runner, kj_pt_t *pt)
 {
-    bool requested = false;
+    kj_ret_t ret = KJ_OK;
 
     if ((runner == NULL) || (pt == NULL))
     {
-        return false;
+        return KJ_ERR_NULL;
     }
 
     if (!kj_pt_lock(runner))
     {
-        return false;
+        return KJ_ERR_INVALID_STATE;
     }
 
-    if ((runner->initialized != 0) && (pt->runner == runner))
+    if (runner->initialized == 0)
+    {
+        ret = KJ_ERR_INVALID_STATE;
+    }
+    else if (pt->runner == NULL)
+    {
+        ret = KJ_ERR_NOT_FOUND;
+    }
+    else if (pt->runner != runner)
+    {
+        ret = KJ_ERR_INVALID_PARAM;
+    }
+    else if (pt->remove_requested != 0u)
+    {
+        ret = KJ_ERR_ALREADY_EXISTS;
+    }
+    else
     {
         pt->remove_requested = 1u;
-        requested = true;
         kj_pt_wake(runner);
     }
 
     kj_pt_unlock(runner);
 
-    return requested;
+    return ret;
 }
 
-bool kj_pt_remove(kj_pt_t *pt)
+kj_ret_t kj_pt_remove(kj_pt_t *pt)
 {
-    if ((pt == NULL) || (pt->runner == NULL))
+    if (pt == NULL)
     {
-        return false;
+        return KJ_ERR_NULL;
+    }
+
+    if (pt->runner == NULL)
+    {
+        return KJ_ERR_NOT_FOUND;
     }
 
     return kj_pt_runner_remove(pt->runner, pt);
 }
 
-bool kj_pt_runner_resume(kj_pt_runner_t *runner, kj_pt_t *pt)
+kj_ret_t kj_pt_runner_resume(kj_pt_runner_t *runner, kj_pt_t *pt)
 {
-    bool resumed = false;
+    kj_ret_t ret = KJ_OK;
 
     if ((runner == NULL) || (pt == NULL))
     {
-        return false;
+        return KJ_ERR_NULL;
     }
 
     if (!kj_pt_lock(runner))
     {
-        return false;
+        return KJ_ERR_INVALID_STATE;
     }
 
-    if ((runner->initialized != 0) && (pt->runner == runner) &&
-        (pt->suspended != 0u) && (pt->remove_requested == 0u))
+    if (runner->initialized == 0)
+    {
+        ret = KJ_ERR_INVALID_STATE;
+    }
+    else if (pt->runner == NULL)
+    {
+        ret = KJ_ERR_NOT_FOUND;
+    }
+    else if (pt->runner != runner)
+    {
+        ret = KJ_ERR_INVALID_PARAM;
+    }
+    else if ((pt->suspended == 0u) || (pt->remove_requested != 0u))
+    {
+        ret = KJ_ERR_INVALID_STATE;
+    }
+    else
     {
         pt->suspended = 0u;
-        resumed = true;
         kj_pt_wake(runner);
     }
 
     kj_pt_unlock(runner);
 
-    return resumed;
+    return ret;
 }
 
-bool kj_pt_resume(kj_pt_t *pt)
+kj_ret_t kj_pt_resume(kj_pt_t *pt)
 {
-    if ((pt == NULL) || (pt->runner == NULL))
+    if (pt == NULL)
     {
-        return false;
+        return KJ_ERR_NULL;
+    }
+
+    if (pt->runner == NULL)
+    {
+        return KJ_ERR_NOT_FOUND;
     }
 
     return kj_pt_runner_resume(pt->runner, pt);
 }
 
-bool kj_pt_runner_process(kj_pt_runner_t *runner)
+kj_ret_t kj_pt_runner_process(kj_pt_runner_t *runner, bool *non_empty)
 {
     kj_pt_thread_entry_t *entry;
     kj_pt_thread_entry_t *next;
-    bool non_empty;
+
+    if (non_empty != NULL)
+    {
+        *non_empty = false;
+    }
 
     if (runner == NULL)
     {
-        return false;
+        return KJ_ERR_NULL;
     }
 
     if (!kj_pt_lock(runner))
     {
-        return false;
+        return KJ_ERR_INVALID_STATE;
     }
 
-    if ((runner->initialized == 0) || (runner->processing != 0))
+    if (runner->initialized == 0)
     {
         kj_pt_unlock(runner);
-        return false;
+        return KJ_ERR_INVALID_STATE;
+    }
+
+    if (runner->processing != 0)
+    {
+        kj_pt_unlock(runner);
+        return KJ_ERR_BUSY;
     }
 
     runner->processing = 1u;
@@ -363,15 +435,18 @@ bool kj_pt_runner_process(kj_pt_runner_t *runner)
     if (!kj_pt_lock(runner))
     {
         runner->processing = 0u;
-        return false;
+        return KJ_ERR_INTERNAL;
     }
 
     kj_pt_reap_removed(runner);
-    non_empty = (kj_dlink_empty(&runner->thread_list) == 0);
+    if (non_empty != NULL)
+    {
+        *non_empty = (kj_dlink_empty(&runner->thread_list) == 0);
+    }
     runner->processing = 0u;
     kj_pt_unlock(runner);
 
-    return non_empty;
+    return KJ_OK;
 }
 
 uint32_t kj_pt_runner_next_timeout_ms(kj_pt_runner_t *runner)

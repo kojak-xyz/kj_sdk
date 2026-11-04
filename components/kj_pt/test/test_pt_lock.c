@@ -80,6 +80,27 @@ static uint32_t zero_tick(void *ctx)
     return 0u;
 }
 
+static kj_pt_t *add_ok(kj_pt_runner_t *runner,
+                       kj_pt_thread_fn_t thread_fn,
+                       void *ctx)
+{
+    kj_pt_t *pt = NULL;
+
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pt_runner_add(runner, thread_fn, ctx, &pt));
+    TEST_ASSERT_NOT_NULL(pt);
+
+    return pt;
+}
+
+static bool process_ok(kj_pt_runner_t *runner)
+{
+    bool non_empty = false;
+
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pt_runner_process(runner, &non_empty));
+
+    return non_empty;
+}
+
 static void reset_stat(lock_stat_t *stat)
 {
     memset(stat, 0, sizeof(*stat));
@@ -94,11 +115,11 @@ void setUp(void)
     m_idle_calls = 0;
     m_idle_ms = 0u;
 
-    TEST_ASSERT_TRUE(kj_pt_runner_init(&m_runner,
-                                       m_thread_mem,
-                                       (uint32_t)sizeof(m_thread_mem),
-                                       zero_tick,
-                                       NULL));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pt_runner_init(&m_runner,
+                                                      m_thread_mem,
+                                                      (uint32_t)sizeof(m_thread_mem),
+                                                      zero_tick,
+                                                      NULL));
     TEST_ASSERT_EQUAL_INT(0, m_null_lock);
     m_runner.lock_ctx = &m_lock_a;
 }
@@ -124,7 +145,11 @@ static char nested_thread(kj_pt_t *pt, void *ctx)
     (void)ctx;
 
     KJ_PT_BEGIN(pt);
-    m_nested_add_ok = (kj_pt_runner_add(pt->runner, nested_child_thread, NULL) != NULL);
+    {
+        kj_pt_t *child = NULL;
+
+        m_nested_add_ok = (kj_pt_runner_add(pt->runner, nested_child_thread, NULL, &child) == KJ_OK);
+    }
     (void)kj_pt_remove(pt);
     m_nested_ops++;
     KJ_PT_WAIT_UNTIL(pt, false);
@@ -140,11 +165,11 @@ static void test_init_does_not_lock(void)
     reset_stat(&m_lock_a);
     runner.lock_ctx = &m_lock_a;
 
-    TEST_ASSERT_TRUE(kj_pt_runner_init(&runner,
-                                       mem,
-                                       (uint32_t)sizeof(mem),
-                                       zero_tick,
-                                       NULL));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pt_runner_init(&runner,
+                                                      mem,
+                                                      (uint32_t)sizeof(mem),
+                                                      zero_tick,
+                                                      NULL));
     TEST_ASSERT_EQUAL_INT(0, m_lock_a.lock_count);
     TEST_ASSERT_EQUAL_INT(0, m_lock_a.unlock_count);
     TEST_ASSERT_EQUAL_INT(0, m_null_lock);
@@ -158,13 +183,13 @@ static void test_operations_do_not_nest_lock(void)
     m_nested_ops = 0;
     m_nested_add_ok = false;
 
-    pt = kj_pt_runner_add(&m_runner, nested_thread, NULL);
+    pt = add_ok(&m_runner, nested_thread, NULL);
     TEST_ASSERT_NOT_NULL(pt);
     TEST_ASSERT_EQUAL_INT(1, m_lock_a.lock_count);
     TEST_ASSERT_EQUAL_INT(1, m_lock_a.unlock_count);
 
     /* 父协程删除自己；子协程的 add 还在队列中，因此链表为空。 */
-    TEST_ASSERT_FALSE(kj_pt_runner_process(&m_runner));
+    TEST_ASSERT_FALSE(process_ok(&m_runner));
     TEST_ASSERT_TRUE(m_nested_add_ok);
     TEST_ASSERT_EQUAL_INT(1, m_nested_ops);
 
@@ -185,27 +210,27 @@ static void test_per_instance_lock_context(void)
     kj_pt_t *pt;
 
     memset(&other, 0, sizeof(other));
-    TEST_ASSERT_TRUE(kj_pt_runner_init(&other,
-                                       other_mem,
-                                       (uint32_t)sizeof(other_mem),
-                                       zero_tick,
-                                       NULL));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pt_runner_init(&other,
+                                                      other_mem,
+                                                      (uint32_t)sizeof(other_mem),
+                                                      zero_tick,
+                                                      NULL));
     other.lock_ctx = &m_lock_b;
 
     reset_stat(&m_lock_a);
     reset_stat(&m_lock_b);
 
-    pt = kj_pt_runner_add(&m_runner, nested_child_thread, NULL);
+    pt = add_ok(&m_runner, nested_child_thread, NULL);
     TEST_ASSERT_NOT_NULL(pt);
     TEST_ASSERT_TRUE(m_lock_a.lock_count > 0);
     TEST_ASSERT_EQUAL_INT(0, m_lock_b.lock_count);
 
     reset_stat(&m_lock_a);
-    TEST_ASSERT_NOT_NULL(kj_pt_runner_add(&other, nested_child_thread, NULL));
+    TEST_ASSERT_NOT_NULL(add_ok(&other, nested_child_thread, NULL));
     TEST_ASSERT_EQUAL_INT(0, m_lock_a.lock_count);
     TEST_ASSERT_TRUE(m_lock_b.lock_count > 0);
 
-    TEST_ASSERT_TRUE(kj_pt_runner_process(&other));
+    TEST_ASSERT_TRUE(process_ok(&other));
     TEST_ASSERT_EQUAL_INT(m_lock_b.lock_count, m_lock_b.unlock_count);
     TEST_ASSERT_EQUAL_INT(1, m_lock_b.max_depth);
 }
@@ -239,14 +264,14 @@ static void test_resume_locks_runner(void)
 {
     kj_pt_t *pt;
 
-    pt = kj_pt_runner_add(&m_runner, guard_thread, NULL);
+    pt = add_ok(&m_runner, guard_thread, NULL);
     TEST_ASSERT_NOT_NULL(pt);
-    TEST_ASSERT_TRUE(kj_pt_runner_process(&m_runner));
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
 
     reset_stat(&m_lock_a);
     m_runner.wake_pending = 0u;
 
-    TEST_ASSERT_TRUE(kj_pt_runner_resume(&m_runner, pt));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pt_runner_resume(&m_runner, pt));
     TEST_ASSERT_EQUAL_INT(1, m_lock_a.lock_count);
     TEST_ASSERT_EQUAL_INT(1, m_lock_a.unlock_count);
     TEST_ASSERT_EQUAL_INT(1, m_lock_a.max_depth);
@@ -254,11 +279,11 @@ static void test_resume_locks_runner(void)
     TEST_ASSERT_EQUAL_UINT8(1u, m_runner.wake_pending);
 
     /* 未挂起时 resume 是空操作，但仍正常加锁/解锁。 */
-    TEST_ASSERT_FALSE(kj_pt_runner_resume(&m_runner, pt));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_INVALID_STATE, kj_pt_runner_resume(&m_runner, pt));
     TEST_ASSERT_EQUAL_INT(2, m_lock_a.lock_count);
     TEST_ASSERT_EQUAL_INT(1, m_lock_a.max_depth);
 
-    TEST_ASSERT_TRUE(kj_pt_runner_process(&m_runner));
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
     TEST_ASSERT_EQUAL_INT(1, m_lock_a.max_depth);
     TEST_ASSERT_EQUAL_INT(0, m_null_lock);
 }
@@ -277,12 +302,12 @@ static char resume_inside_thread(kj_pt_t *pt, void *ctx)
 
 static void test_resume_inside_coroutine_does_not_nest_lock(void)
 {
-    m_guard_pt = kj_pt_runner_add(&m_runner, guard_thread, NULL);
+    m_guard_pt = add_ok(&m_runner, guard_thread, NULL);
     TEST_ASSERT_NOT_NULL(m_guard_pt);
-    TEST_ASSERT_NOT_NULL(kj_pt_runner_add(&m_runner, resume_inside_thread, NULL));
+    TEST_ASSERT_NOT_NULL(add_ok(&m_runner, resume_inside_thread, NULL));
 
     reset_stat(&m_lock_a);
-    TEST_ASSERT_TRUE(kj_pt_runner_process(&m_runner));
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
     TEST_ASSERT_EQUAL_INT(1, m_lock_a.max_depth);
     TEST_ASSERT_EQUAL_INT(0, m_lock_a.depth);
     TEST_ASSERT_EQUAL_INT(0, m_null_lock);

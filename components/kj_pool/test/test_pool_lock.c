@@ -51,11 +51,30 @@ void tearDown(void)
 {
 }
 
+static void *get_ok(kj_pool_t *pool)
+{
+    void *entry = NULL;
+
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pool_get(pool, &entry));
+    TEST_ASSERT_NOT_NULL(entry);
+
+    return entry;
+}
+
+static void assert_get_empty(kj_pool_t *pool)
+{
+    void *entry = NULL;
+
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_NO_MEM, kj_pool_get(pool, &entry));
+    TEST_ASSERT_NULL(entry);
+}
+
 static void test_init_does_not_lock_and_keeps_lock_ctx(void)
 {
     m_pool.lock_ctx = &m_ctx_a;
 
-    TEST_ASSERT_TRUE(kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK,
+                             kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
     TEST_ASSERT_EQUAL_INT(0, m_lock_count);
     TEST_ASSERT_EQUAL_INT(0, m_unlock_count);
     TEST_ASSERT_TRUE(m_pool.lock_ctx == &m_ctx_a);
@@ -64,9 +83,10 @@ static void test_init_does_not_lock_and_keeps_lock_ctx(void)
 static void test_successful_get_locks_once(void)
 {
     m_pool.lock_ctx = &m_ctx_a;
-    TEST_ASSERT_TRUE(kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK,
+                             kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
 
-    TEST_ASSERT_NOT_NULL(kj_pool_get(&m_pool));
+    (void)get_ok(&m_pool);
     TEST_ASSERT_EQUAL_INT(1, m_lock_count);
     TEST_ASSERT_EQUAL_INT(1, m_unlock_count);
     TEST_ASSERT_TRUE(m_last_lock_ctx == &m_ctx_a);
@@ -78,17 +98,18 @@ static void test_empty_get_still_locks_once(void)
     uint32_t index;
 
     m_pool.lock_ctx = &m_ctx_a;
-    TEST_ASSERT_TRUE(kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK,
+                             kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
 
     for (index = 0u; index < TEST_ENTRY_COUNT; ++index)
     {
-        TEST_ASSERT_NOT_NULL(kj_pool_get(&m_pool));
+        (void)get_ok(&m_pool);
     }
 
     m_lock_count = 0;
     m_unlock_count = 0;
 
-    TEST_ASSERT_NULL(kj_pool_get(&m_pool));
+    assert_get_empty(&m_pool);
     TEST_ASSERT_EQUAL_INT(1, m_lock_count);
     TEST_ASSERT_EQUAL_INT(1, m_unlock_count);
 }
@@ -98,14 +119,15 @@ static void test_put_locks_once(void)
     void *entry;
 
     m_pool.lock_ctx = &m_ctx_a;
-    TEST_ASSERT_TRUE(kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
-    entry = kj_pool_get(&m_pool);
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK,
+                             kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    entry = get_ok(&m_pool);
     TEST_ASSERT_NOT_NULL(entry);
 
     m_lock_count = 0;
     m_unlock_count = 0;
 
-    TEST_ASSERT_TRUE(kj_pool_put(&m_pool, entry));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pool_put(&m_pool, entry));
     TEST_ASSERT_EQUAL_INT(1, m_lock_count);
     TEST_ASSERT_EQUAL_INT(1, m_unlock_count);
     TEST_ASSERT_TRUE(m_last_lock_ctx == &m_ctx_a);
@@ -115,9 +137,10 @@ static void test_put_locks_once(void)
 static void test_invalid_put_still_locks_once(void)
 {
     m_pool.lock_ctx = &m_ctx_a;
-    TEST_ASSERT_TRUE(kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK,
+                             kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
 
-    TEST_ASSERT_FALSE(kj_pool_put(&m_pool, (void *)&m_mem[1]));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_INVALID_PARAM, kj_pool_put(&m_pool, (void *)&m_mem[1]));
     TEST_ASSERT_EQUAL_INT(1, m_lock_count);
     TEST_ASSERT_EQUAL_INT(1, m_unlock_count);
 }
@@ -127,28 +150,33 @@ static void test_double_put_still_locks_once(void)
     void *entry;
 
     m_pool.lock_ctx = &m_ctx_a;
-    TEST_ASSERT_TRUE(kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
-    entry = kj_pool_get(&m_pool);
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK,
+                             kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    entry = get_ok(&m_pool);
     TEST_ASSERT_NOT_NULL(entry);
 
-    TEST_ASSERT_TRUE(kj_pool_put(&m_pool, entry));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK, kj_pool_put(&m_pool, entry));
 
     m_lock_count = 0;
     m_unlock_count = 0;
 
-    TEST_ASSERT_FALSE(kj_pool_put(&m_pool, entry));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_ALREADY_EXISTS, kj_pool_put(&m_pool, entry));
     TEST_ASSERT_EQUAL_INT(1, m_lock_count);
     TEST_ASSERT_EQUAL_INT(1, m_unlock_count);
 }
 
 static void test_null_args_do_not_lock(void)
 {
-    m_pool.lock_ctx = &m_ctx_a;
-    TEST_ASSERT_TRUE(kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    void *entry = m_mem;
 
-    TEST_ASSERT_NULL(kj_pool_get(NULL));
-    TEST_ASSERT_FALSE(kj_pool_put(NULL, m_mem));
-    TEST_ASSERT_FALSE(kj_pool_put(&m_pool, NULL));
+    m_pool.lock_ctx = &m_ctx_a;
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK,
+                             kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_NULL, kj_pool_get(NULL, &entry));
+    TEST_ASSERT_NULL(entry);
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_NULL, kj_pool_put(NULL, m_mem));
+    TEST_ASSERT_EQUAL_UINT32(KJ_ERR_NULL, kj_pool_put(&m_pool, NULL));
 
     TEST_ASSERT_EQUAL_INT(0, m_lock_count);
     TEST_ASSERT_EQUAL_INT(0, m_unlock_count);
@@ -162,16 +190,21 @@ static void test_each_pool_uses_its_own_lock_ctx(void)
     m_pool.lock_ctx = &m_ctx_a;
     other_pool.lock_ctx = &m_ctx_b;
 
-    TEST_ASSERT_TRUE(kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
-    TEST_ASSERT_TRUE(kj_pool_init(&other_pool, other_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK,
+                             kj_pool_init(&m_pool, m_mem, TEST_ENTRY_SIZE, TEST_ENTRY_COUNT));
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK,
+                             kj_pool_init(&other_pool,
+                                          other_mem,
+                                          TEST_ENTRY_SIZE,
+                                          TEST_ENTRY_COUNT));
 
     m_lock_count = 0;
     m_unlock_count = 0;
 
-    TEST_ASSERT_NOT_NULL(kj_pool_get(&m_pool));
+    (void)get_ok(&m_pool);
     TEST_ASSERT_TRUE(m_last_lock_ctx == &m_ctx_a);
 
-    TEST_ASSERT_NOT_NULL(kj_pool_get(&other_pool));
+    (void)get_ok(&other_pool);
     TEST_ASSERT_TRUE(m_last_lock_ctx == &m_ctx_b);
     TEST_ASSERT_EQUAL_INT(2, m_lock_count);
     TEST_ASSERT_EQUAL_INT(2, m_unlock_count);

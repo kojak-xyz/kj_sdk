@@ -1,7 +1,6 @@
 #ifndef KJ_QUEUE_H
 #define KJ_QUEUE_H
 
-#include <stdbool.h>
 #include <stdint.h>
 
 #include "kj_common.h"
@@ -87,28 +86,44 @@ typedef struct kj_queue
 } kj_queue_t;
 
 /*
+ * 返回值为 kj_common 的 kj_ret_t：KJ_OK 表示成功，其它值为具体错误码。
+ * 队列满、队列空属于正常的非阻塞结果，分别返回 KJ_ERR_BUSY、KJ_ERR_NOT_FOUND；
+ * FreeRTOS 实现在等待超时后返回 KJ_ERR_TIMEOUT。
+ */
+
+/*
  * 初始化队列。
  * item_size:  单个元素的字节数，不能为 0。
  * item_count: 队列容量，不能为 0。
  * mem:        调用方提供的存储区，至少 item_size * item_count 字节。
  *
- * 返回 true 表示成功。参数非法、存储区为空或实现初始化失败时返回 false。
- * 裸机实现还会检查 item_size * item_count 是否可用 uint32_t 表示。
- * 初始化后队列为空。
+ * 返回 KJ_OK 表示成功，初始化后队列为空；失败时可能的值：
+ * - KJ_ERR_NULL：queue 或 mem 为 NULL；
+ * - KJ_ERR_INVALID_LENGTH：item_size 为 0；
+ * - KJ_ERR_INVALID_PARAM：item_count 为 0；
+ * - KJ_ERR_DATA_SIZE：item_size * item_count 超出 uint32_t 范围（仅裸机实现检查）；
+ * - KJ_ERR_NO_MEM：FreeRTOS 静态队列创建失败。
+ * 失败时不修改队列状态；FreeRTOS 版会把句柄置为 NULL。
  */
-bool kj_queue_init(kj_queue_t *queue, uint32_t item_size, uint32_t item_count, void *mem);
+kj_ret_t kj_queue_init(kj_queue_t *queue, uint32_t item_size, uint32_t item_count, void *mem);
 
 /*
- * 入队。队列已满时返回 false。
+ * 入队。
+ * 队列已满且不等待时返回 KJ_ERR_BUSY；FreeRTOS 实现等待超时后返回
+ * KJ_ERR_TIMEOUT。队列为空指针、未初始化或 item 为 NULL 时分别返回
+ * KJ_ERR_NULL、KJ_ERR_INVALID_STATE、KJ_ERR_NULL。
  * 裸机实现忽略 timeout_ticks；FreeRTOS 实现按 tick 等待。
  */
-bool kj_queue_enqueue(kj_queue_t *queue, const void *item, uint32_t timeout_ticks);
+kj_ret_t kj_queue_enqueue(kj_queue_t *queue, const void *item, uint32_t timeout_ticks);
 
 /*
- * 出队。队列为空时返回 false，且不修改 item_out 指向的内容。
+ * 出队。
+ * 队列为空且不等待时返回 KJ_ERR_NOT_FOUND，且不修改 item_out 指向的内容；
+ * FreeRTOS 实现等待超时后返回 KJ_ERR_TIMEOUT。队列为空指针、未初始化或
+ * item_out 为 NULL 时分别返回 KJ_ERR_NULL、KJ_ERR_INVALID_STATE、KJ_ERR_NULL。
  * 裸机实现忽略 timeout_ticks；FreeRTOS 实现按 tick 等待。
  */
-bool kj_queue_dequeue(kj_queue_t *queue, void *item_out, uint32_t timeout_ticks);
+kj_ret_t kj_queue_dequeue(kj_queue_t *queue, void *item_out, uint32_t timeout_ticks);
 
 #ifdef __cplusplus
 }

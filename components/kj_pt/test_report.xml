@@ -1,64 +1,64 @@
 <?xml version='1.0' encoding='utf-8'?>
-<testsuites><testsuite name="(empty)" tests="4" failures="0" disabled="0" skipped="0" hostname="" time="0" timestamp="2026-11-03T23:11:36"><testcase name="kj_pt/test_pt" classname="kj_pt/test_pt" time="0.0614948" status="run">
+<testsuites><testsuite name="(empty)" tests="4" failures="0" disabled="0" skipped="0" hostname="" time="0" timestamp="2026-11-04T11:59:31"><testcase name="kj_pt/test_pt" classname="kj_pt/test_pt" time="0.0231343" status="run">
 		<properties>
 			<property name="cmake_labels" value="kj_pt" />
 		</properties>
-		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:944:test_sleep_ms_and_tickless_timeout:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:945:test_wait_until_condition:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:946:test_wait_until_timeout_expires:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:947:test_wait_until_condition_wins_over_timeout:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:948:test_wait_until_condition_already_true:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:949:test_wait_until_timeout_zero:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:950:test_wait_until_timeout_null_result:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:951:test_remove_current_coroutine:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:952:test_remove_other_coroutine:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:953:test_add_coroutine_f...
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:1007:test_sleep_ms_and_tickless_timeout:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:1008:test_wait_until_condition:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:1009:test_wait_until_timeout_expires:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:1010:test_wait_until_condition_wins_over_timeout:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:1011:test_wait_until_condition_already_true:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:1012:test_wait_until_timeout_zero:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:1013:test_wait_until_timeout_null_result:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:1014:test_remove_current_coroutine:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:1015:test_remove_other_coroutine:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt.c:1016:test_add_c...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="kj_pt/test_pt_time" classname="kj_pt/test_pt_time" time="0.0583326" status="run">
+	<testcase name="kj_pt/test_pt_time" classname="kj_pt/test_pt_time" time="0.0168669" status="run">
 		<properties>
 			<property name="cmake_labels" value="kj_pt" />
 		</properties>
-		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_time.c:200:test_sleep_zero_does_not_yield:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_time.c:201:test_sleep_deadline_recorded_once:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_time.c:202:test_tick_context_is_passed:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_time.c:203:test_condition_wait_does_not_affect_timeout:PASS
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_time.c:221:test_sleep_zero_does_not_yield:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_time.c:222:test_sleep_deadline_recorded_once:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_time.c:223:test_tick_context_is_passed:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_time.c:224:test_condition_wait_does_not_affect_timeout:PASS
 
 -----------------------
 4 Tests 0 Failures 0 Ignored 
 OK
 </system-out>
 	</testcase>
-	<testcase name="kj_pt/test_pt_lock" classname="kj_pt/test_pt_lock" time="0.0550458" status="run">
+	<testcase name="kj_pt/test_pt_lock" classname="kj_pt/test_pt_lock" time="0.0137852" status="run">
 		<properties>
 			<property name="cmake_labels" value="kj_pt" />
 		</properties>
-		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_lock.c:294:test_init_does_not_lock:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_lock.c:295:test_operations_do_not_nest_lock:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_lock.c:296:test_per_instance_lock_context:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_lock.c:297:test_idle_hook_and_wake:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_lock.c:298:test_resume_locks_runner:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_lock.c:299:test_resume_inside_coroutine_does_not_nest_lock:PASS
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_lock.c:319:test_init_does_not_lock:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_lock.c:320:test_operations_do_not_nest_lock:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_lock.c:321:test_per_instance_lock_context:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_lock.c:322:test_idle_hook_and_wake:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_lock.c:323:test_resume_locks_runner:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_lock.c:324:test_resume_inside_coroutine_does_not_nest_lock:PASS
 
 -----------------------
 6 Tests 0 Failures 0 Ignored 
 OK
 </system-out>
 	</testcase>
-	<testcase name="kj_pt/test_pt_freertos" classname="kj_pt/test_pt_freertos" time="0.0517775" status="run">
+	<testcase name="kj_pt/test_pt_freertos" classname="kj_pt/test_pt_freertos" time="0.0104838" status="run">
 		<properties>
 			<property name="cmake_labels" value="kj_pt" />
 		</properties>
-		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:408:test_init_creates_static_objects:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:409:test_invalid_init_does_not_create:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:410:test_add_and_remove_wake:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:411:test_wait_timeout_mapping:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:412:test_coroutine_can_add_without_lock_reentry:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:413:test_remove_current_coroutine:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:414:test_process_reentry_rejected:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:415:test_add_queue_full:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:416:test_remove_before_add_applies:PASS
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:439:test_init_creates_static_objects:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:440:test_invalid_init_does_not_create:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:441:test_add_and_remove_wake:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:442:test_wait_timeout_mapping:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:443:test_coroutine_can_add_without_lock_reentry:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:444:test_remove_current_coroutine:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:445:test_process_reentry_rejected:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:446:test_add_queue_full:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_pt\test\test_pt_freertos.c:447:test_remove_before_add_applies:PASS
 C:\kojak_misc\document\kj_sdk\c...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>

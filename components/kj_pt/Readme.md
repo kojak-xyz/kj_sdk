@@ -62,21 +62,25 @@ static char wait_thread(kj_pt_t *pt, void *ctx)
 
 void init(void)
 {
-    if (!kj_pt_runner_init(&runner, thread_mem, sizeof(thread_mem),
-                           platform_now_ms, NULL))
+    kj_pt_t *pt;
+
+    if (kj_pt_runner_init(&runner, thread_mem, sizeof(thread_mem),
+                          platform_now_ms, NULL) != KJ_OK)
     {
         /* 参数非法或初始化失败 */
+        return;
     }
 
-    (void)kj_pt_runner_add(&runner, blink_thread, NULL);
-    (void)kj_pt_runner_add(&runner, wait_thread, NULL);
+    /* 句柄可保存下来用于 resume/remove；不需要时用临时变量接收即可。 */
+    (void)kj_pt_runner_add(&runner, blink_thread, NULL, &pt);
+    (void)kj_pt_runner_add(&runner, wait_thread, NULL, &pt);
 }
 
 void runner_task(void)
 {
     for (;;)
     {
-        (void)kj_pt_runner_process(&runner);
+        (void)kj_pt_runner_process(&runner, NULL);
         if (kj_pt_runner_can_sleep(&runner))
         {
             kj_pt_runner_wait(&runner,
@@ -102,8 +106,8 @@ static char worker_thread(kj_pt_t *pt, void *ctx)
     KJ_PT_END(pt);
 }
 
-/* worker_pt 为 kj_pt_runner_add() 返回的句柄。
- * 在其它协程、任务或主循环中恢复；返回 bool 表达式。 */
+/* worker_pt 为 kj_pt_runner_add() 通过 pt_out 返回的句柄。
+ * 在其它协程、任务或主循环中恢复；返回 kj_ret_t，KJ_OK 表示已恢复。 */
 (void)KJ_PT_RESUME(worker_pt);
 ```
 
@@ -111,18 +115,36 @@ static char worker_thread(kj_pt_t *pt, void *ctx)
 
 | 接口 | 说明 |
 | --- | --- |
-| `kj_pt_runner_init(runner, thread_mem, size, tick_fn, tick_ctx)` | 初始化 runner；返回 `bool`。重复 init 会丢弃原有协程，失败后 runner 不可用，必须重新 init |
+| `kj_pt_runner_init(runner, thread_mem, size, tick_fn, tick_ctx)` | 初始化 runner；返回 `kj_ret_t`。重复 init 会丢弃原有协程，失败后 runner 不可用，必须重新 init |
 | `kj_pt_thread_entry_size()` | 返回单个协程条目的字节数，用于计算存储区容量 |
-| `kj_pt_runner_add(runner, thread_fn, ctx)` | 添加协程并返回句柄；下一次 process 时才进入运行链表；失败返回 `NULL` |
+| `kj_pt_runner_add(runner, thread_fn, ctx, pt_out)` | 添加协程；成功时通过 `pt_out` 返回句柄，下一次 process 才进入运行链表；失败返回错误码，`*pt_out` 置 `NULL` |
 | `kj_pt_runner_remove(runner, pt)` | 请求删除指定协程；只设置标记并唤醒 |
 | `kj_pt_remove(pt)` | 删除当前协程的便捷形式 |
-| `kj_pt_runner_resume(runner, pt)` | 恢复被 `KJ_PT_SUSPEND` 挂起的协程；清标志并唤醒；目标未挂起时返回 `false` |
+| `kj_pt_runner_resume(runner, pt)` | 恢复被 `KJ_PT_SUSPEND` 挂起的协程；清标志并唤醒 |
 | `kj_pt_resume(pt)` | `kj_pt_runner_resume(pt->runner, pt)` 的便捷形式 |
-| `kj_pt_runner_process(runner)` | 运行一个调度周期；链表非空返回 `true`，重入或未初始化返回 `false`；挂起的协程被跳过 |
+| `kj_pt_runner_process(runner, non_empty)` | 运行一个调度周期；成功返回 `KJ_OK`，`non_empty` 非空时写入链表是否仍非空；重入返回 `KJ_ERR_BUSY`；挂起的协程被跳过 |
 | `kj_pt_runner_next_timeout_ms(runner)` | 距下一个定时等待到期的毫秒数；有 yielded 协程或已到期等待返回 `0`；没有定时等待返回 `KJ_PT_NO_TIMEOUT` |
-| `kj_pt_runner_can_sleep(runner)` | 当前是否允许休眠；存在 yielded 协程或已到期等待时返回 `false` |
+| `kj_pt_runner_can_sleep(runner)` | 当前是否允许休眠；存在 yielded 协程或已到期等待时返回 `false`；runner 为空或未初始化也返回 `false` |
 | `kj_pt_runner_wait(runner, timeout_ms)` | 休眠到超时或被唤醒；FreeRTOS 版阻塞在内部二值信号量上 |
 | `kj_pt_runner_wake(runner)` | 唤醒 `wait`；外部条件变化时调用 |
+
+调度类接口统一返回 `kj_common` 的 `kj_ret_t`（`KJ_OK` 为 0）。常用错误码：
+
+| 错误码 | 出现场景 |
+| --- | --- |
+| `KJ_ERR_NULL` | 必需指针为 `NULL`（runner、thread_mem、tick_fn、thread_fn、pt_out、pt 等） |
+| `KJ_ERR_INVALID_ADDR` | `thread_mem` 未按指针大小对齐 |
+| `KJ_ERR_INVALID_LENGTH` | `thread_mem_size` 小于一个协程条目 |
+| `KJ_ERR_INVALID_STATE` | runner 未初始化、协程未挂起、协程已请求删除 |
+| `KJ_ERR_INVALID_PARAM` | `pt` 属于另一个 runner |
+| `KJ_ERR_NOT_FOUND` | `pt` 已经删除、不属于任何 runner |
+| `KJ_ERR_ALREADY_EXISTS` | 重复请求删除同一协程 |
+| `KJ_ERR_NO_MEM` | 协程条目内存池耗尽，或 FreeRTOS 静态对象创建失败 |
+| `KJ_ERR_BUSY` | add 队列已满，或 `process` 重入 |
+| `KJ_ERR_INTERNAL` | 内部队列初始化失败，或 `process` 第二次加锁失败 |
+
+`can_sleep()` 和 `next_timeout_ms()` 是只读查询，保持各自的返回值语义；
+需要判断 runner 是否可用时，以 `process()` 的返回值为准。
 
 协程宏：
 
@@ -134,7 +156,7 @@ static char worker_thread(kj_pt_t *pt, void *ctx)
 | `KJ_PT_WAIT_UNTIL_TIMEOUT(pt, cond, ms, timed_out)` | 等待条件，最多 `ms` 毫秒；条件先成立时 `*timed_out = false`，超时置 `true`，`timed_out` 可为 `NULL` |
 | `KJ_PT_YIELD(pt)` | 主动让出 CPU；只让出一次，下一次 process 从宏后面继续，不需要 resume |
 | `KJ_PT_SUSPEND(pt)` | 显式挂起当前协程；直到 `KJ_PT_RESUME(pt)` 或 `kj_pt_runner_resume()` |
-| `KJ_PT_RESUME(pt)` | 恢复指定协程，等价于 `kj_pt_resume(pt)`；返回 `bool` 表达式 |
+| `KJ_PT_RESUME(pt)` | 恢复指定协程，等价于 `kj_pt_resume(pt)`；返回 `kj_ret_t` |
 
 命名统一使用组件名作为前缀：类型 `kj_pt_t`/`kj_pt_runner_t`，函数 `kj_pt_*`。
 
@@ -182,7 +204,7 @@ FreeRTOS 版：
   互斥量保护。
 - `kj_pt_runner_process()`、`kj_pt_runner_next_timeout_ms()`、
   `kj_pt_runner_can_sleep()`、`kj_pt_runner_wait()` 必须由同一个 runner 任务
-  调用。`process` 有重入保护，重入时直接返回 `false`。
+  调用。`process` 有重入保护，重入时返回 `KJ_ERR_BUSY`。
 - `process` 执行用户协程时**不持有** runner 互斥量。因此协程内部可以安全地
   调用 `add/remove/resume/wake`，包括删除当前协程；不会与内部状态更新互相
   阻塞。
@@ -263,7 +285,7 @@ config/kj_pt_config_template.h  模板：复制成你自己的 kj_pt_config.h
   ```c
   for (;;)
   {
-      (void)kj_pt_runner_process(&runner);
+      (void)kj_pt_runner_process(&runner, NULL);
       if (kj_pt_runner_can_sleep(&runner))
       {
           kj_pt_runner_wait(&runner,
@@ -315,10 +337,10 @@ retention：
   请在宏之前写入 `ctx` 或 `static` 变量。
 - `KJ_PT_YIELD` 只让出一次，下一次 process 自动继续；`KJ_PT_SUSPEND` 不会
   自动恢复，必须由其它上下文调用 `KJ_PT_RESUME`/`kj_pt_runner_resume`。
-- 对未被挂起的协程调用 resume 返回 `false`，是安全的空操作。如果 resume 与
+- 对未被挂起的协程调用 resume 返回 `KJ_ERR_INVALID_STATE`，不会修改状态。如果 resume 与
   协程执行 `KJ_PT_SUSPEND` 并发，最终状态取决于两者时序：resume 先完成时
   协程不再挂起，挂起先完成时协程保持挂起，需要再次 resume。
-- 挂起中的协程仍然占用内存池条目，也仍然算在运行链表中（`process` 返回
+- 挂起中的协程仍然占用内存池条目，也仍然算在运行链表中（`process` 的 `non_empty` 为
   `true`）；需要释放时调用 `remove`，对挂起协程同样有效。
 - 协程函数必须通过 `KJ_PT_END` 结束。执行到 `END` 后续体复位，下一次
   process 会从函数开头重新执行，协程**不会**被自动删除；需要停止时调用
@@ -338,13 +360,13 @@ retention：
   被释放。
 - 协程被安全点归还后，其 `kj_pt_t *` 和条目内存都失效，内存池可能马上复用。
   不要跨任务对一个可能已被删除的 `pt` 调用 `kj_pt_remove()`；确认所有权时用
-  `kj_pt_runner_remove(runner, pt)`，它在 runner 不匹配时返回 `false`。
+  `kj_pt_runner_remove(runner, pt)`，它在 runner 不匹配时返回 `KJ_ERR_INVALID_PARAM`。
 - `add` 使用固定深度的内部队列。一次调度周期内积压的 add 超过
-  `KJ_PT_CONFIG_ADD_QUEUE_DEPTH` 时，`add` 返回 `NULL`（内存池条目会被归还）。
+  `KJ_PT_CONFIG_ADD_QUEUE_DEPTH` 时，`add` 返回 `KJ_ERR_BUSY`（内存池条目会被归还）。
 - 同时存在的协程数量受 `thread_mem_size / kj_pt_thread_entry_size()` 限制；
-  内存池耗尽时 `add` 返回 `NULL`，不会阻塞或扩容。
+  内存池耗尽时 `add` 返回 `KJ_ERR_NO_MEM`，不会阻塞或扩容。
 - `kj_pt_runner_process()` 的重入保护针对同一 runner。不要在协程内部对同一个
-  runner 再次调用 `process`；该调用返回 `false`，不执行任何协程。
+  runner 再次调用 `process`；该调用返回 `KJ_ERR_BUSY`，不执行任何协程。
 - 不支持在 runner 运行期间重新 `kj_pt_runner_init()`；重新初始化前必须先停止
   所有并发访问。
 - 没有栈溢出检测、死锁检测或协程统计（运行次数、CPU 占用等）；需要时由上层
@@ -372,7 +394,7 @@ retention：
 - 协程条目：32 字节/个（链表节点 8 + 函数指针 4 + `kj_pt_t` 16 + 上下文 4）。
   实际大小以 `kj_pt_thread_entry_size()` 的返回值为准。
 - 静态 RAM：0 字节；所有内存由调用方提供。
-- 代码：裸机实现约 794 字节（Cortex-M4、`-Os`、GCC 10.3，不含 queue/pool）。
+- 代码：裸机实现约 882 字节（Cortex-M4、`-Os`、GCC 10.3，不含 queue/pool）。
 - 栈：组件无递归；一次 process 只需少量局部变量。协程与 runner 共用调用方
   任务栈，栈需求约为“最深函数调用链 + 最大的非持久局部变量集合”。
 
@@ -391,15 +413,15 @@ python test_util/kjtest.py run -c kj_pt --report-dir component
 ```
 
 - 测试报告：`test_report.md`、`test_report.xml`（随组件提交）。
-- 共 4 个测试可执行文件、50 个 Unity 用例：
-  - `test/test_pt.c`（28 项）：裸机版调度语义。毫秒等待与 tickless 超时、
+- 共 4 个测试可执行文件、52 个 Unity 用例：
+  - `test/test_pt.c`（30 项）：裸机版调度语义。毫秒等待与 tickless 超时、
     条件等待、带超时等待（到期、条件优先、条件已成立、零超时、`NULL` 结果）、
     删除当前/其它协程、协程内添加协程、process 重入拒绝、END 后重启、同一
     函数多实例、add 后立即 remove、add 队列深度、内存池耗尽、非法参数、
-    错误 runner 删除、多个定时等待取最小值、`uint32_t` 时间回绕；主动让出
-    （下一次 process 继续、多次让出、让出时不休眠）、显式挂起/恢复（process
-    跳过、协程内恢复、挂起后删除、错误 runner 恢复）、`can_sleep` 状态、
-    65535 以上行号的续体（`#line 70000`）。
+    错误 runner 删除、重复删除与删除后 resume 的错误码、多个定时等待取最小值、
+    `uint32_t` 时间回绕；主动让出（下一次 process 继续、多次让出、让出时
+    不休眠）、显式挂起/恢复（process 跳过、协程内恢复、挂起后删除、错误
+    runner 恢复）、`can_sleep` 状态、65535 以上行号的续体（`#line 70000`）。
   - `test/test_pt_time.c`（4 项）：零延时不让出、deadline 只记录一次、
     tick 上下文传递、条件等待不影响 tickless 超时计算。
   - `test/test_pt_lock.c`（6 项）：裸机锁注入。init 不加锁、process 执行协程
@@ -493,3 +515,4 @@ C 标准行为，与编译器无关。FreeRTOS 版还需要对应 FreeRTOS 版�
 | 0.1.0 | 2026-11-03 | 初始版本：基于 protothread 的协程调度器，统一 `kj_pt_*` 接口；提供毫秒等待、条件等待、带超时条件等待三种协程宏；支持协程内嵌套 add/remove 和删除自身；支持 tickless；裸机版与 FreeRTOS 静态互斥量版两种实现 |
 | 0.2.0 | 2026-11-03 | 新增 `KJ_PT_YIELD`（让出一次，下一轮继续）和 `KJ_PT_SUSPEND`/`KJ_PT_RESUME`（显式挂起/恢复，可跨任务）；新增 `kj_pt_runner_can_sleep()` 查询当前是否允许系统休眠；`next_timeout_ms()` 在存在 yielded 协程时返回 0；挂起不阻止休眠 |
 | 0.2.1 | 2026-11-03 | 续体 `lc` 由 16 位改为 32 位，避免行号超过 65535 时静默截断；重排 `kj_pt_t` 字段以保持 32 位平台上 16 字节大小；新增 `#line 70000` 回归测试 |
+| 0.3.0 | 2026-11-04 | 调度类接口的返回值统一改用 `kj_common` 的 `kj_ret_t`：init/add/remove/resume/process 返回具体错误码；`kj_pt_runner_add()` 改为通过 `pt_out` 输出句柄；`process()` 通过 `non_empty` 输出链表状态；`can_sleep()`/`next_timeout_ms()` 保持只读查询语义 |

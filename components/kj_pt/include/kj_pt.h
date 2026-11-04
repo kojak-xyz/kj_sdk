@@ -59,13 +59,20 @@ extern "C"
  *
  *       for (;;)
  *       {
- *           (void)kj_pt_runner_process(&runner);
+ *           (void)kj_pt_runner_process(&runner, NULL);
  *           if (kj_pt_runner_can_sleep(&runner))
  *           {
  *               kj_pt_runner_wait(&runner,
  *                                 kj_pt_runner_next_timeout_ms(&runner));
  *           }
  *       }
+ *
+ * 返回值：
+ * - 会修改状态、可能失败的操作（init/add/remove/resume/process）返回
+ *   kj_common 的 kj_ret_t：KJ_OK 表示成功，其它值为具体错误码。
+ * - 只读查询（can_sleep/next_timeout_ms）仍返回各自的取值，runner 为空或
+ *   未初始化时返回保守值（false / KJ_PT_NO_TIMEOUT），调用方应以 process
+ *   的结果判断实例是否可用。
  *
  *   允许休眠且 next_timeout_ms() 返回 KJ_PT_NO_TIMEOUT 时，wait 会一直睡到
  *   外部事件唤醒。条件变量发生变化时（包括在同一 runner 的其它协程中修改）
@@ -77,7 +84,7 @@ extern "C"
  *   保护。
  * - kj_pt_runner_process()、kj_pt_runner_next_timeout_ms()、
  *   kj_pt_runner_can_sleep()、kj_pt_runner_wait() 必须由同一个 runner 任务
- *   调用。process 有重入保护，重入时返回 false。
+ *   调用。process 有重入保护，重入时返回 KJ_ERR_BUSY。
  * - process 执行用户协程时不持有 runner 互斥量，因此协程内部可以安全地调用
  *   add/remove/resume/wake，包括删除当前协程。remove 只是设置标记，真正的
  *   链表摘除和条目归还发生在 process 的安全点，不会在协程运行期间释放其
@@ -113,7 +120,7 @@ extern "C"
  *   可用 kj_pt_thread_entry_size() 精确计算每个协程占用的字节数。
  * - add 队列的存储区内嵌在 kj_pt_runner_t 中，深度由
  *   KJ_PT_CONFIG_ADD_QUEUE_DEPTH 配置。add 只入队，下一次 process 开始时才
- *   真正插入运行链表；队列满时 add 返回 NULL。
+ *   真正插入运行链表；队列满时 add 返回 KJ_ERR_BUSY。
  *
  * 本组件没有全局或文件级静态变量，因此不需要 retention 配置宏；runner、
  * 协程条目内存和 tick 回调的状态是否低功耗保持，由调用方决定。
@@ -234,18 +241,22 @@ struct kj_pt_runner
  * tick_fn:         毫秒时间源，不能为 NULL。
  * tick_ctx:        传给 tick_fn 的上下文。
  *
- * 返回 true 表示成功。参数非法、thread_mem 未按指针大小对齐、存储区太小，
- * 或 FreeRTOS 静态互斥量/信号量创建失败时返回 false。
+ * 返回 KJ_OK 表示成功，其它值表示失败：
+ * - KJ_ERR_NULL：runner、thread_mem 或 tick_fn 为 NULL；
+ * - KJ_ERR_INVALID_ADDR：thread_mem 未按指针大小对齐；
+ * - KJ_ERR_INVALID_LENGTH：thread_mem_size 小于一个协程条目；
+ * - KJ_ERR_NO_MEM：FreeRTOS 静态互斥量/信号量创建失败；
+ * - KJ_ERR_INTERNAL：内部队列初始化失败。
  *
  * 初始化必须在任何并发操作之前完成。裸机版不修改 lock_ctx；需要按实例加锁
  * 时，请在 init 之后、并发访问之前设置它。重复 init 会丢弃原有协程；初始化
  * 失败后 runner 处于未初始化状态，原有协程同样失效，必须重新 init。
  */
-bool kj_pt_runner_init(kj_pt_runner_t *runner,
-                       void *thread_mem,
-                       uint32_t thread_mem_size,
-                       kj_pt_tick_fn_t tick_fn,
-                       void *tick_ctx);
+kj_ret_t kj_pt_runner_init(kj_pt_runner_t *runner,
+                           void *thread_mem,
+                           uint32_t thread_mem_size,
+                           kj_pt_tick_fn_t tick_fn,
+                           void *tick_ctx);
 
 /*
  * 返回一个协程条目占用的字节数，用于计算 thread_mem 容量。
@@ -253,15 +264,22 @@ bool kj_pt_runner_init(kj_pt_runner_t *runner,
 uint32_t kj_pt_thread_entry_size(void);
 
 /*
- * 添加一个协程。
- * 成功返回协程句柄；参数非法、runner 未初始化、内存池耗尽或 add 队列已满
- * 时返回 NULL。协程不会立即运行，而是在下一次 process 开始时插入运行链表。
+ * 添加一个协程。成功时通过 pt_out 返回协程句柄。
+ *
+ * 返回 KJ_OK 表示已入队；失败时 pt_out 被置为 NULL，可能的值：
+ * - KJ_ERR_NULL：runner、thread_fn 或 pt_out 为 NULL；
+ * - KJ_ERR_INVALID_STATE：runner 未初始化；
+ * - KJ_ERR_NO_MEM：协程条目内存池已耗尽；
+ * - KJ_ERR_BUSY：add 队列已满。
+ *
+ * 协程不会立即运行，而是在下一次 process 开始时插入运行链表。
  *
  * FreeRTOS 版可从任意任务调用；裸机版是否可跨上下文调用取决于注入的锁。
  */
-kj_pt_t *kj_pt_runner_add(kj_pt_runner_t *runner,
+kj_ret_t kj_pt_runner_add(kj_pt_runner_t *runner,
                           kj_pt_thread_fn_t thread_fn,
-                          void *ctx);
+                          void *ctx,
+                          kj_pt_t **pt_out);
 
 /*
  * 请求删除指定协程。
@@ -270,54 +288,68 @@ kj_pt_t *kj_pt_runner_add(kj_pt_runner_t *runner,
  * 协程是允许的：本次调用返回后不会再进入该协程，其条目也不会在协程执行期间
  * 被释放。
  *
- * 返回 true 表示请求已记录；runner/pt 为 NULL、runner 未初始化、pt 不属于该
- * runner 或 pt 已经删除时返回 false。
+ * 返回 KJ_OK 表示请求已记录；失败时可能的值：
+ * - KJ_ERR_NULL：runner 或 pt 为 NULL；
+ * - KJ_ERR_INVALID_STATE：runner 未初始化；
+ * - KJ_ERR_NOT_FOUND：pt 已经不属于任何 runner（已删除）；
+ * - KJ_ERR_INVALID_PARAM：pt 属于另一个 runner；
+ * - KJ_ERR_ALREADY_EXISTS：删除请求已经记录过。
  *
  * FreeRTOS 版可从任意任务调用；裸机版是否可跨上下文调用取决于注入的锁。
  */
-bool kj_pt_runner_remove(kj_pt_runner_t *runner, kj_pt_t *pt);
+kj_ret_t kj_pt_runner_remove(kj_pt_runner_t *runner, kj_pt_t *pt);
 
 /*
  * 删除当前协程（kj_pt_runner_remove(pt->runner, pt) 的便捷形式）。
  * 典型用法是在协程函数内部调用。
  *
  * 该函数读取 pt->runner 后转调 kj_pt_runner_remove()；请勿在其它任务中对
- * 一个可能已被删除的 pt 调用它。
+ * 一个可能已被删除的 pt 调用它。pt 为 NULL 返回 KJ_ERR_NULL，pt 已经删除
+ * 返回 KJ_ERR_NOT_FOUND，其余返回值同 kj_pt_runner_remove()。
  */
-bool kj_pt_remove(kj_pt_t *pt);
+kj_ret_t kj_pt_remove(kj_pt_t *pt);
 
 /*
  * 恢复一个被 KJ_PT_SUSPEND 挂起的协程。
  * 清除挂起标志并唤醒 runner；协程在下一个调度周期从 KJ_PT_SUSPEND 宏之后
  * 继续执行。对未被挂起的协程调用是安全的空操作。
  *
- * 返回 true 表示该协程原本处于挂起状态并已恢复；runner/pt 为 NULL、runner
- * 未初始化、pt 不属于该 runner、pt 未挂起或已请求删除时返回 false。
+ * 返回 KJ_OK 表示该协程原本处于挂起状态并已恢复；失败时可能的值：
+ * - KJ_ERR_NULL：runner 或 pt 为 NULL；
+ * - KJ_ERR_INVALID_STATE：runner 未初始化、pt 已请求删除或 pt 未挂起；
+ * - KJ_ERR_NOT_FOUND：pt 已经不属于任何 runner（已删除）；
+ * - KJ_ERR_INVALID_PARAM：pt 属于另一个 runner。
  *
  * FreeRTOS 版可从任意任务调用；裸机版是否可跨上下文调用取决于注入的锁。
  * 若 resume 与协程执行 KJ_PT_SUSPEND 并发，最终状态取决于两者的时序。
  */
-bool kj_pt_runner_resume(kj_pt_runner_t *runner, kj_pt_t *pt);
+kj_ret_t kj_pt_runner_resume(kj_pt_runner_t *runner, kj_pt_t *pt);
 
 /*
  * 恢复指定协程（kj_pt_runner_resume(pt->runner, pt) 的便捷形式）。
  *
  * 该函数读取 pt->runner 后转调 kj_pt_runner_resume()；请勿在其它任务中对
- * 一个可能已被删除的 pt 调用它。
+ * 一个可能已被删除的 pt 调用它。pt 为 NULL 返回 KJ_ERR_NULL，pt 已经删除
+ * 返回 KJ_ERR_NOT_FOUND，其余返回值同 kj_pt_runner_resume()。
  */
-bool kj_pt_resume(kj_pt_t *pt);
+kj_ret_t kj_pt_resume(kj_pt_t *pt);
 
 /*
  * 运行一个调度周期：先处理待添加队列和已请求删除的协程，再依次调用链表中
  * 每个协程一次（被 KJ_PT_SUSPEND 挂起的协程跳过）。执行协程期间不持有
  * runner 锁，因此协程内可以 add/remove/resume。
  *
- * 返回 true 表示链表仍非空；返回 false 表示 runner 为空、未初始化或本次调用
- * 发生了重入。
+ * 返回 KJ_OK 表示本次调度周期正常完成；non_empty 非空时写入链表是否仍
+ * 非空（即以后是否还需要继续调度）。失败时可能的值：
+ * - KJ_ERR_NULL：runner 为 NULL；
+ * - KJ_ERR_INVALID_STATE：runner 未初始化或内部锁不可用；
+ * - KJ_ERR_BUSY：本次调用发生重入；
+ * - KJ_ERR_INTERNAL：调度结束后重新加锁失败。
  *
- * 只能由同一个 runner 任务调用。重入时直接返回 false，不执行任何协程。
+ * 失败时不执行任何协程；non_empty 在入口处先被置为 false。只能由同一个
+ * runner 任务调用。
  */
-bool kj_pt_runner_process(kj_pt_runner_t *runner);
+kj_ret_t kj_pt_runner_process(kj_pt_runner_t *runner, bool *non_empty);
 
 /*
  * 计算距离下一个定时等待到期的毫秒数。
@@ -547,7 +579,7 @@ bool kj_pt_wait_until_timeout(kj_pt_t *pt,
 
 /*
  * 恢复被 KJ_PT_SUSPEND 挂起的协程，等价于 kj_pt_resume(pt)。
- * 这是一个返回 bool 的表达式；目标未挂起时返回 false。
+ * 这是一个返回 kj_ret_t 的表达式：KJ_OK 表示已恢复，其它值为错误码。
  */
 #define KJ_PT_RESUME(pt) kj_pt_resume(pt)
 

@@ -51,6 +51,20 @@ void use(void)
 
 命名统一使用组件名作为前缀：类型 `kj_pool_t`，函数 `kj_pool_*`。
 
+## 构建与依赖
+
+组件依赖同仓库的 `kj_common`（`KJ_STATIC_ASSERT` 等编译期宏）。组件的
+`CMakeLists.txt` 会先检查 `kj_common` target 是否已经存在，不存在时自动从同级
+目录引入，因此外部工程只需要引入 `kj_pool` 本身：
+
+```cmake
+add_subdirectory(components/kj_pool)
+target_link_libraries(your_target PRIVATE kj_pool)
+```
+
+`kj_common` 通过 `target_link_libraries(kj_pool PUBLIC kj_common)` 传递，链接
+本组件即可获得 `kj_common` 的头文件路径。
+
 ## 两种实现
 
 通过 `KJ_POOL_CONFIG_USE_FREERTOS` 选择：

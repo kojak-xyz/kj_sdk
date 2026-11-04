@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "kj_common.h"
 #include "kj_pt_config.h"
 
 #include "kj_dlink.h"
@@ -172,6 +173,14 @@ struct kj_pt
     volatile uint8_t suspended;
     kj_pt_runner_t *runner;   /* 所属 runner */
 };
+
+/*
+ * 配置检查：add 队列存储区按 KJ_PT_CONFIG_ADD_QUEUE_DEPTH * sizeof(kj_pt_t *)
+ * 计算。深度由调用方配置，这里在编译期确认乘积不会超出 32 位 size_t 范围，
+ * 避免在 32 位目标上静默回绕成过小的存储区。
+ */
+KJ_STATIC_ASSERT(KJ_PT_CONFIG_ADD_QUEUE_DEPTH <=
+                 (0xFFFFFFFFu / sizeof(kj_pt_t *)));
 
 /*
  * add 队列存储区。使用联合体保证满足 FreeRTOS 静态队列的对齐要求。

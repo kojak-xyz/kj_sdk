@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 
+#include "kj_common.h"
 #include "kj_dlink_config.h"
 
 /*
@@ -41,6 +42,12 @@ typedef struct kj_dlink_node
     struct kj_dlink_node *next;
     struct kj_dlink_node *prev;
 } kj_dlink_t;
+
+/*
+ * 节点布局固定为两个指针，内部插入/摘除和 POISON_NODES 逻辑都依赖这一点。
+ * 在编译期确认结构体没有被意外加入其它成员或填充。
+ */
+KJ_STATIC_ASSERT(sizeof(kj_dlink_t) == (2u * sizeof(void *)));
 
 /* 静态初始化一个链表头：KJ_DLINK_HEAD(my_head); */
 #define KJ_DLINK_HEAD_INIT(name) { &(name), &(name) }

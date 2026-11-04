@@ -140,7 +140,7 @@ static char worker_thread(kj_pt_t *pt, void *ctx)
 
 ## 构建与依赖
 
-`kj_pt` 依赖同仓库的 `kj_dlink`、`kj_queue`、`kj_pool`。组件的
+`kj_pt` 依赖同仓库的 `kj_common`、`kj_dlink`、`kj_queue`、`kj_pool`。组件的
 `CMakeLists.txt` 会先检查对应 target 是否已经存在，不存在时自动从同级目录
 引入依赖，因此外部工程只需要引入 `kj_pt` 本身：
 
@@ -150,10 +150,10 @@ target_link_libraries(your_target PRIVATE kj_pt)
 ```
 
 - 如果工程在引入 `kj_pt` 之前已经添加了这些依赖组件，`kj_pt` 会直接复用已有
-  target，不会重复创建；引入 `kj_pt` 后不要再手动添加这三个依赖。
+  target，不会重复创建；引入 `kj_pt` 后不要再手动添加这些依赖。
 - 依赖由 `kj_pt` 通过 `target_link_libraries(kj_pt PUBLIC ...)` 传递，链接
   `kj_pt` 即可获得全部头文件路径和库。
-- 依赖关系不允许成环；`kj_pt` 只依赖上述三个基础组件。
+- 依赖关系不允许成环；`kj_pt` 只依赖上述四个基础组件。
 
 ## 两种实现
 

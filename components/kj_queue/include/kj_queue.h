@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "kj_common.h"
 #include "kj_queue_config.h"
 
 #if KJ_QUEUE_CONFIG_USE_FREERTOS
@@ -63,6 +64,12 @@ extern "C"
 #else
 #define KJ_QUEUE_WAIT_FOREVER 0xFFFFFFFFu
 #endif
+
+/*
+ * 配置检查：永久等待必须与“不等待”区分开，否则调用方无法表达无限等待。
+ * 该约束对两种实现都成立，放在契约头里做编译期校验。
+ */
+KJ_STATIC_ASSERT(KJ_QUEUE_WAIT_FOREVER != KJ_QUEUE_NO_WAIT);
 
 typedef struct kj_queue
 {

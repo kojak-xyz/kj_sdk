@@ -76,6 +76,20 @@ my_item_t *first = kj_dlink_entry(head.next, my_item_t, node);
 
 纯节点操作和 `*_type` 宏只依赖 C99；不带 `_type` 的便捷遍历宏还需要 `__typeof__`。
 
+## 构建与依赖
+
+组件依赖同仓库的 `kj_common`（`KJ_STATIC_ASSERT` 等编译期宏）。组件的
+`CMakeLists.txt` 会先检查 `kj_common` target 是否已经存在，不存在时自动从同级
+目录引入，因此外部工程只需要引入 `kj_dlink` 本身：
+
+```cmake
+add_subdirectory(components/kj_dlink)
+target_link_libraries(your_target PRIVATE kj_dlink)
+```
+
+`kj_common` 通过 `target_link_libraries(kj_dlink INTERFACE kj_common)` 传递，
+链接本组件即可获得 `kj_common` 的头文件路径。
+
 ## 线程安全
 
 - **非线程安全**。所有函数和宏都不加锁、不做原子操作，链表没有内部同步机制。

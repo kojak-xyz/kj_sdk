@@ -2,11 +2,19 @@
 
 #include <stddef.h>
 
+#include "kj_common.h"
+
 /* 空闲链表节点，直接存放在空闲条目的起始位置。 */
 typedef struct kj_pool_free_node
 {
     struct kj_pool_free_node *next;
 } kj_pool_free_node_t;
+
+/*
+ * 配置检查：头文件要求 entry_size >= sizeof(void *)。空闲节点必须完整放进
+ * 一个条目，这里在编译期确认节点大小正好等于一个指针。
+ */
+KJ_STATIC_ASSERT(sizeof(kj_pool_free_node_t) == sizeof(void *));
 
 static bool kj_pool_args_valid(const kj_pool_t *pool,
                                const void *mem,

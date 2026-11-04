@@ -1,6 +1,6 @@
 # 依赖组件：已存在同名 target 时直接复用，否则从同级目录引入。
 # 外部工程只需要 add_subdirectory(components/kj_pt)，无需手动添加依赖。
-foreach(_kj_dep kj_dlink kj_queue kj_pool)
+foreach(_kj_dep kj_common kj_dlink kj_queue kj_pool)
     if(NOT TARGET ${_kj_dep})
         add_subdirectory("../${_kj_dep}"
             "${CMAKE_CURRENT_BINARY_DIR}/deps/${_kj_dep}")
@@ -10,7 +10,7 @@ unset(_kj_dep)
 
 add_library(kj_pt STATIC src/kj_pt.c)
 target_include_directories(kj_pt PUBLIC include config)
-target_link_libraries(kj_pt PUBLIC kj_dlink kj_queue kj_pool)
+target_link_libraries(kj_pt PUBLIC kj_common kj_dlink kj_queue kj_pool)
 
 if(KJ_TEST_UTIL)
     # 裸机版：调度、等待宏、嵌套 add/remove、tickless
@@ -41,11 +41,13 @@ if(KJ_TEST_UTIL)
     )
     target_include_directories(kj_pt_freertos PUBLIC
         include config
+        ../kj_common/include ../kj_common/config
         ../kj_dlink/include ../kj_dlink/config
         ../kj_queue/include ../kj_queue/config
         ../kj_pool/include ../kj_pool/config
         test/fake
     )
+    target_link_libraries(kj_pt_freertos PUBLIC kj_common)
     target_compile_definitions(kj_pt_freertos PUBLIC
         KJ_PT_CONFIG_USE_FREERTOS=1
         KJ_QUEUE_CONFIG_USE_FREERTOS=1

@@ -1,0 +1,66 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites><testsuite name="(empty)" tests="4" failures="0" disabled="0" skipped="0" hostname="" time="0" timestamp="2026-11-04T11:49:22"><testcase name="kj_event/test_event" classname="kj_event/test_event" time="0.163892" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_event" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event.c:651:test_init_rejects_null:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event.c:652:test_init_ignores_local_addr_when_remote_disabled:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event.c:653:test_operations_before_init_fail:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event.c:654:test_null_event_is_rejected:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event.c:655:test_subscribe_rejects_null_handler:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event.c:656:test_post_inline_value_is_delivered:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event.c:657:test_post_zero_length_data:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event.c:658:test_post_rejects_bad_arguments:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event.c:659:test_post_rejects_data_larger_than_inline:PASS
+C:\kojak_misc\document\k...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="kj_event/test_event_remote" classname="kj_event/test_event_remote" time="0.117877" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_event" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_remote.c:468:test_init_rejects_wildcard_addresses:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_remote.c:469:test_init_accepts_real_addresses:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_remote.c:470:test_subscribe_remote_forwards_local_event:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_remote.c:471:test_remote_subscription_does_not_forward_remote_events:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_remote.c:472:test_remote_rx_delivers_with_source_address:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_remote.c:473:test_remote_rx_releases_after_dispatch:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_remote.c:474:test_remote_rx_zero_payload:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_remote.c:475:test_remote_rx_rejects_malformed_frames:PASS
+C:\kojak_misc\document\kj_sdk\co...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="kj_event/test_event_names" classname="kj_event/test_event_names" time="0.0776466" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_event" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_names.c:80:test_lookup_before_set_returns_null:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_names.c:81:test_set_and_lookup:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_names.c:82:test_set_rejects_invalid_args:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_names.c:83:test_uninitialized_event_is_rejected:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_names.c:84:test_reinit_clears_names:PASS
+
+-----------------------
+5 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+	<testcase name="kj_event/test_event_lock" classname="kj_event/test_event_lock" time="0.047486" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_event" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_lock.c:228:test_init_does_not_lock:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_lock.c:229:test_subscribe_locks_once:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_lock.c:230:test_duplicate_subscribe_locks_once:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_lock.c:231:test_unsubscribe_locks_once:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_lock.c:232:test_post_does_not_take_event_lock:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_lock.c:233:test_process_empty_does_not_lock:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_lock.c:234:test_process_locks_once_with_multiple_subscribers:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_lock.c:235:test_callback_runs_with_lock_released:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_event\test\test_event_lock.c:236:test_invalid_args_do_...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	</testsuite></testsuites>

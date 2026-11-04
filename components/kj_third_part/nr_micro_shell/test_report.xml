@@ -1,0 +1,36 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites><testsuite name="(empty)" tests="2" failures="0" disabled="0" skipped="0" hostname="" time="0" timestamp="2026-11-04T22:10:19"><testcase name="nr_micro_shell/test_nr_micro_shell" classname="nr_micro_shell/test_nr_micro_shell" time="0.0741216" status="run">
+		<properties>
+			<property name="cmake_labels" value="nr_micro_shell" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_third_part\nr_micro_shell\test\test_nr_micro_shell.c:144:test_default_config:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\nr_micro_shell\test\test_nr_micro_shell.c:145:test_global_instance:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\nr_micro_shell\test\test_nr_micro_shell.c:146:test_history_add_and_search:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\nr_micro_shell\test\test_nr_micro_shell.c:147:test_history_copy_item:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\nr_micro_shell\test\test_nr_micro_shell.c:148:test_history_rollover:PASS
+test&gt;C:\kojak_misc\document\kj_sdk\components\kj_third_part\nr_micro_shell\test\test_nr_micro_shell.c:149:test_shell_init:PASS
+ab[NON-XML-CHAR-0x8][NON-XML-CHAR-0x1B][1PC:\kojak_misc\document\kj_sdk\components\kj_third_part\nr_micro_shell\test\test_nr_micro_shell.c:150:test_ansi_line_editing:PASS
+
+-----------------------
+7 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+	<testcase name="nr_micro_shell/test_nr_micro_shell_parser" classname="nr_micro_shell/test_nr_micro_shell_parser" time="0.0379441" status="run">
+		<properties>
+			<property name="cmake_labels" value="nr_micro_shell" />
+		</properties>
+		<system-out>nr&gt;nr&gt;C:\kojak_misc\document\kj_sdk\components\kj_third_part\nr_micro_shell\test\test_nr_micro_shell_parser.c:113:test_echo_command:PASS
+nr&gt;nr&gt;C:\kojak_misc\document\kj_sdk\components\kj_third_part\nr_micro_shell\test\test_nr_micro_shell_parser.c:114:test_echo_without_arguments:PASS
+nr&gt;no command named: nosuch
+nr&gt;C:\kojak_misc\document\kj_sdk\components\kj_third_part\nr_micro_shell\test\test_nr_micro_shell_parser.c:115:test_unknown_command:PASS
+nr&gt;this command is too long.
+nr&gt;C:\kojak_misc\document\kj_sdk\components\kj_third_part\nr_micro_shell\test\test_nr_micro_shell_parser.c:116:test_command_too_long:PASS
+nr&gt;nr&gt;nr&gt;C:\kojak_misc\document\kj_sdk\components\kj_third_part\nr_micro_shell\test\test_nr_micro_shell_parser.c:117:test_duplicate_history_entry:PASS
+
+-----------------------
+5 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+</testsuite></testsuites>

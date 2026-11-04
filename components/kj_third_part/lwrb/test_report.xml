@@ -1,0 +1,33 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites><testsuite name="(empty)" tests="2" failures="0" disabled="0" skipped="0" hostname="" time="0" timestamp="2026-11-04T22:10:19"><testcase name="lwrb/test_lwrb" classname="lwrb/test_lwrb" time="0.171424" status="run">
+		<properties>
+			<property name="cmake_labels" value="lwrb" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_third_part\lwrb\test\test_lwrb.c:184:test_init_and_free:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\lwrb\test\test_lwrb.c:185:test_write_read:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\lwrb\test\test_lwrb.c:186:test_write_full_and_overflow:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\lwrb\test\test_lwrb.c:187:test_peek_and_skip:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\lwrb\test\test_lwrb.c:188:test_linear_blocks:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\lwrb\test\test_lwrb.c:189:test_event_callback:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\lwrb\test\test_lwrb.c:190:test_write_ex:PASS
+
+-----------------------
+7 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+	<testcase name="lwrb/test_lwrb_ex" classname="lwrb/test_lwrb_ex" time="0.135713" status="run">
+		<properties>
+			<property name="cmake_labels" value="lwrb" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_third_part\lwrb\test\test_lwrb_ex.c:91:test_overwrite_skips_oldest_data:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\lwrb\test\test_lwrb_ex.c:92:test_overwrite_larger_than_capacity:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\lwrb\test\test_lwrb_ex.c:93:test_move_between_buffers:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\lwrb\test\test_lwrb_ex.c:94:test_move_respects_destination_free_space:PASS
+
+-----------------------
+4 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+	</testsuite></testsuites>

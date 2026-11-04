@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites><testsuite name="(empty)" tests="1" failures="0" disabled="0" skipped="0" hostname="" time="0" timestamp="2026-11-04T22:10:19"><testcase name="openfsm/test_openfsm" classname="openfsm/test_openfsm" time="0.104695" status="run">
+		<properties>
+			<property name="cmake_labels" value="openfsm" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_third_part\openfsm\test\test_openfsm.c:169:test_state_progression:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\openfsm\test\test_openfsm.c:170:test_state_queries:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\openfsm\test\test_openfsm.c:171:test_reset_state_machine:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\openfsm\test\test_openfsm.c:172:test_error_flags:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\openfsm\test\test_openfsm.c:173:test_null_safety:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_third_part\openfsm\test\test_openfsm.c:174:test_data_entry:PASS
+
+-----------------------
+6 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+	</testsuite></testsuites>

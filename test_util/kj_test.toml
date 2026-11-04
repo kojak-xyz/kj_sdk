@@ -7,7 +7,7 @@
 # Directories whose immediate subdirectories are scanned for components
 # (a subdirectory is a component if it contains a CMakeLists.txt).
 # May be empty when every component is listed under "dirs".
-roots = ["../components", "examples"]
+roots = ["../components", "../components/kj_third_part", "examples"]
 
 # Explicit component directories. These are used as-is, without scanning.
 dirs = []

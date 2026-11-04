@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites><testsuite name="(empty)" tests="1" failures="0" disabled="0" skipped="0" hostname="" time="0" timestamp="2026-11-04T09:17:02">
+	<testcase name="kj_common/test_common" classname="kj_common/test_common" time="0.0060587" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_common" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk_worktree\components\kj_common\test\test_common.c:167:test_error_code_values:PASS
+C:\kojak_misc\document\kj_sdk_worktree\components\kj_common\test\test_common.c:168:test_concat_2_expands_arguments_before_pasting:PASS
+C:\kojak_misc\document\kj_sdk_worktree\components\kj_common\test\test_common.c:169:test_concat_3_pastes_three_tokens:PASS
+C:\kojak_misc\document\kj_sdk_worktree\components\kj_common\test\test_common.c:170:test_stringify_expands_macros:PASS
+C:\kojak_misc\document\kj_sdk_worktree\components\kj_common\test\test_common.c:171:test_max_returns_larger_value:PASS
+C:\kojak_misc\document\kj_sdk_worktree\components\kj_common\test\test_common.c:172:test_min_returns_smaller_value:PASS
+C:\kojak_misc\document\kj_sdk_worktree\components\kj_common\test\test_common.c:173:test_array_size_returns_element_count:PASS
+C:\kojak_misc\document\kj_sdk_worktree\components\kj_common\test\test_common.c:174:test_container_of_returns_enclosing_object:PASS
+C:\kojak_misc\document\kj_sdk_worktree\compo...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+</testsuite></testsuites>

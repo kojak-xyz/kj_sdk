@@ -599,6 +599,7 @@ kj_ret_t kj_event_subscribe_remote(kj_event_bus_t *bus,
             entry->evt_id = evt_id;
             entry->kind = KJ_EVENT_SUBSCRIBER_KIND_REMOTE;
             entry->remote_addr = remote_addr;
+            /* NOLINTNEXTLINE(performance-no-int-to-ptr): user_ctx 按约定保存地址值。 */
             entry->user_ctx = (void *)(uintptr_t)remote_addr;
         }
     }

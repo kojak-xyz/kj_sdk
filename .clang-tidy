@@ -1,0 +1,85 @@
+---
+# kj_sdk clang-tidy 规则。
+#
+# 执行入口：python tools/kjlint.py
+# 默认只对 components/ 下自有组件的生产代码（include/src/config）给出结论；
+# 测试代码与 components/kj_third_part 不参与判定。
+#
+# 命名约定来自 CLAUDE.md：
+#   - 除宏和枚举值外，标识符使用全小写 + 下划线；
+#   - 全局变量 g_ 前缀，文件静态变量 m_ 前缀，局部变量无前缀；
+#   - 一般类型 _t 后缀，枚举类型 _e 后缀。
+# 宏和枚举值不在限定范围内，因此这里不配置 MacroCase / EnumConstantCase。
+# kj_log_*、kj_dlink_* 这类小写函数式宏是有意为之的 API 风格。
+#
+# 已关闭的检查及原因：
+#   bugprone-casting-through-void
+#     池/协程组件用 uint8_t 存储区承载对齐节点，先转 void * 再转具体类型是
+#     有意为之；对齐条件在初始化时已校验。
+#   bugprone-multi-level-implicit-pointer-conversion
+#     通用队列 API 以 void * 收发任意元素，调用点传入 &ptr（即 T **）是
+#     接口设计的一部分，加显式转换只会增加噪声。
+#   bugprone-easily-swappable-parameters
+#     嵌入式 API 中大量同类型参数（地址/长度/数量）按约定顺序排列。
+#   bugprone-narrowing-conversions
+#     与项目的显式窄化转换风格冲突，编译器警告已覆盖真正危险的情况。
+#   cert-err33-c
+#     嵌入式代码有意忽略部分返回值，逐处处理会淹没真正的问题。
+#   misc-include-cleaner
+#     组件以头文件方式对外提供接口，逐符号 include 的建议与现有组织方式冲突。
+
+Checks: >
+  -*,
+  clang-analyzer-*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-casting-through-void,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  cert-*,
+  -cert-err33-c,
+  misc-*,
+  -misc-include-cleaner,
+  performance-*,
+  portability-*,
+  readability-identifier-naming,
+  readability-braces-around-statements,
+  readability-else-after-return,
+  readability-redundant-*
+
+WarningsAsErrors: ''
+HeaderFilterRegex: '.*[\\/]components[\\/](kj_common|kj_dlink|kj_event|kj_log|kj_pool|kj_pt|kj_queue)[\\/](include|src|config)[\\/].*'
+FormatStyle: none
+UseColor: false
+SystemHeaders: false
+
+CheckOptions:
+  - key: readability-identifier-naming.FunctionCase
+    value: lower_case
+  - key: readability-identifier-naming.TypedefCase
+    value: lower_case
+  - key: readability-identifier-naming.TypedefSuffix
+    value: '_t'
+  - key: readability-identifier-naming.StructCase
+    value: lower_case
+  - key: readability-identifier-naming.UnionCase
+    value: lower_case
+  - key: readability-identifier-naming.EnumCase
+    value: lower_case
+  - key: readability-identifier-naming.EnumSuffix
+    value: '_e'
+  - key: readability-identifier-naming.GlobalVariableCase
+    value: lower_case
+  - key: readability-identifier-naming.GlobalVariablePrefix
+    value: 'g_'
+  # clang-tidy 把文件级 static 归入 GlobalVariable，没有单独的“文件静态变量”
+  # 类别。用 IgnoredRegexp 放行符合约定的 m_ 名字；是否为 static 仍需人工确认。
+  - key: readability-identifier-naming.GlobalVariableIgnoredRegexp
+    value: '^m_[a-z0-9_]*$'
+  # clang-tidy 的 StaticVariable 指函数内 static，属于局部变量，不加前缀。
+  - key: readability-identifier-naming.StaticVariableCase
+    value: lower_case
+  - key: readability-identifier-naming.LocalVariableCase
+    value: lower_case
+  - key: readability-identifier-naming.ParameterCase
+    value: lower_case

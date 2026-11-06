@@ -28,6 +28,7 @@ static uint32_t kj_pt_now_ms(const kj_pt_runner_t *runner)
  */
 static bool kj_pt_time_reached(uint32_t now, uint32_t deadline)
 {
+    /* NOLINTNEXTLINE(readability-redundant-casting): 显式转换强调回绕语义。 */
     return (uint32_t)(now - deadline) < 0x80000000u;
 }
 
@@ -337,7 +338,7 @@ kj_ret_t kj_pt_runner_resume(kj_pt_runner_t *runner, kj_pt_t *pt)
     }
 
     if (runner->initialized == 0)
-    {
+    { /* NOLINT(bugprone-branch-clone): 与后续失效条件同码，但必须保持检查顺序。 */
         ret = KJ_ERR_INVALID_STATE;
     }
     else if (pt->runner == NULL)

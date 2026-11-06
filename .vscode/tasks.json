@@ -101,6 +101,110 @@
                     "list"
                 ]
             }
+        },
+        {
+            "label": "kjlint: check all",
+            "detail": "用 clang-tidy 检查全部自有组件的生产代码（需在 PATH 或设置 CLANG_TIDY）",
+            "type": "shell",
+            "command": "python",
+            "args": [
+                "tools/kjlint.py"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": "test",
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "linux": {
+                "command": "python3",
+                "args": [
+                    "tools/kjlint.py"
+                ]
+            },
+            "osx": {
+                "command": "python3",
+                "args": [
+                    "tools/kjlint.py"
+                ]
+            }
+        },
+        {
+            "label": "kjlint: check changed",
+            "detail": "只检查相对 HEAD 有改动的组件（需在 PATH 或设置 CLANG_TIDY）",
+            "type": "shell",
+            "command": "python",
+            "args": [
+                "tools/kjlint.py",
+                "--changed"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": "test",
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "linux": {
+                "command": "python3",
+                "args": [
+                    "tools/kjlint.py",
+                    "--changed"
+                ]
+            },
+            "osx": {
+                "command": "python3",
+                "args": [
+                    "tools/kjlint.py",
+                    "--changed"
+                ]
+            }
+        },
+        {
+            "label": "kjlint: fix",
+            "detail": "串行应用 clang-tidy 修复，结束后请人工复核 diff（需在 PATH 或设置 CLANG_TIDY）",
+            "type": "shell",
+            "command": "python",
+            "args": [
+                "tools/kjlint.py",
+                "--fix"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "linux": {
+                "command": "python3",
+                "args": [
+                    "tools/kjlint.py",
+                    "--fix"
+                ]
+            },
+            "osx": {
+                "command": "python3",
+                "args": [
+                    "tools/kjlint.py",
+                    "--fix"
+                ]
+            }
         }
     ]
 }

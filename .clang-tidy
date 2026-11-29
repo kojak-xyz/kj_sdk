@@ -48,7 +48,7 @@ Checks: >
   readability-redundant-*
 
 WarningsAsErrors: ''
-HeaderFilterRegex: '.*[\\/]components[\\/](kj_common|kj_dlink|kj_event|kj_log|kj_pool|kj_pt|kj_queue)[\\/](include|src|config)[\\/].*'
+HeaderFilterRegex: '.*[\\/]components[\\/](kj_common|kj_dlink|kj_event|kj_log|kj_pool|kj_pt|kj_queue|kj_timestamp)[\\/](include|src|config)[\\/].*'
 FormatStyle: none
 UseColor: false
 SystemHeaders: false

@@ -1,0 +1,70 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites><testsuite name="(empty)" tests="4" failures="0" disabled="0" skipped="0" hostname="" time="0" timestamp="2026-11-29T23:12:02"><testcase name="kj_timestamp/test_timestamp" classname="kj_timestamp/test_timestamp" time="0.0430569" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_timestamp" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp.c:193:test_init_rejects_invalid_port:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp.c:194:test_failed_init_keeps_previous_port:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp.c:195:test_get_returns_registered_values:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp.c:196:test_elapsed_handles_wraparound:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp.c:197:test_elapsed_zero_when_time_does_not_change:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp.c:198:test_context_is_passed_to_callbacks:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp.c:199:test_reinit_replaces_port:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp.c:200:test_deinit_clears_port:PASS
+
+-----------------------
+8 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+	<testcase name="kj_timestamp/test_timestamp_delay" classname="kj_timestamp/test_timestamp_delay" time="0.0396877" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_timestamp" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp_delay.c:128:test_delay_ms_uses_ms_counter:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp_delay.c:129:test_delay_us_uses_us_counter:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp_delay.c:130:test_delay_zero_does_not_read_counter:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp_delay.c:131:test_delay_handles_counter_wraparound:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp_delay.c:132:test_delay_tolerates_coarse_steps:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp_delay.c:133:test_delay_returns_when_not_initialized:PASS
+
+-----------------------
+6 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+	<testcase name="kj_timestamp/test_timestamp_convert" classname="kj_timestamp/test_timestamp_convert" time="0.036414" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_timestamp" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp_convert.c:337:test_epoch_start:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp_convert.c:338:test_known_dates:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp_convert.c:339:test_round_trip_sample_timestamps:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp_convert.c:340:test_leap_year_rules:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp_convert.c:341:test_invalid_datetime_fields:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp_convert.c:342:test_datetime_to_utc_rejects_null:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp_convert.c:343:test_utc_to_datetime_rejects_null:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp_convert.c:344:test_datetime_to_utc_rejects_out_of_range:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestam...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="kj_timestamp/test_timestamp_retention" classname="kj_timestamp/test_timestamp_retention" time="0.0333336" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_timestamp" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp.c:193:test_init_rejects_invalid_port:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp.c:194:test_failed_init_keeps_previous_port:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp.c:195:test_get_returns_registered_values:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp.c:196:test_elapsed_handles_wraparound:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp.c:197:test_elapsed_zero_when_time_does_not_change:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp.c:198:test_context_is_passed_to_callbacks:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp.c:199:test_reinit_replaces_port:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_timestamp\test\test_timestamp.c:200:test_deinit_clears_port:PASS
+
+-----------------------
+8 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+	</testsuite></testsuites>

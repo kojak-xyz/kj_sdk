@@ -46,6 +46,7 @@ kj_sdk/
 | [kj_pool](components/kj_pool/Readme.md) | 静态库 | 定长内存池，裸机 / FreeRTOS 双实现 | kj_common |
 | [kj_event](components/kj_event/Readme.md) | 静态库 | 事件总线，按主题与事件号订阅，可选跨板转发 | kj_common、kj_queue |
 | [kj_pt](components/kj_pt/Readme.md) | 静态库 | 基于 protothread 的协程调度器，无独立协程栈 | kj_common、kj_dlink、kj_queue、kj_pool |
+| [kj_timestamp](components/kj_timestamp/Readme.md) | 静态库 | 计时器可注册的耗时测量、软延时与 UTC/日历换算 | kj_common |
 
 `kj_queue`、`kj_pool`、`kj_event`、`kj_pt` 通过配置头在裸机实现和 FreeRTOS 实现之间
 切换，上层接口不变。

@@ -73,7 +73,7 @@ static void test_assert_true_continues(void)
 {
     int counter = 0;
 
-    KJ_LOG_ASSERT(++counter == 1);
+    KJ_ASSERT(++counter == 1);
 
     TEST_ASSERT_EQUAL_INT(1, counter);
 }

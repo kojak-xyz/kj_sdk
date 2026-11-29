@@ -1,29 +1,12 @@
 <?xml version='1.0' encoding='utf-8'?>
-<testsuites><testsuite name="(empty)" tests="6" failures="0" disabled="0" skipped="0" hostname="" time="0" timestamp="2026-11-04T12:58:02"><testcase name="kj_log/test_log" classname="kj_log/test_log" time="0.0225599" status="run">
+<testsuites><testsuite name="(empty)" tests="7" failures="0" disabled="0" skipped="0" hostname="" time="0" timestamp="2026-11-29T22:52:29"><testcase name="kj_log/test_log" classname="kj_log/test_log" time="0.0223386" status="run">
 		<properties>
 			<property name="cmake_labels" value="kj_log" />
 		</properties>
 		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log.c:84:test_default_config_values:PASS
 C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log.c:85:test_level_constants:PASS
-NO_TAG:a 1
-NO_TAG:e 2
-NO_TAG:w 3
-NO_TAG:i 4
-NO_TAG:d 5
-NO_TAG:v 6
 C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log.c:86:test_all_level_macros_evaluate_arguments_once:PASS
-tag-a:a 1
-tag-e:e 2
-tag-w:w 3
-tag-i:i 4
-tag-d:d 5
-tag-v:v 6
 C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log.c:87:test_tagged_macros_evaluate_arguments_once:PASS
-NO_TAG:
-0000:  01 02
-0002:  03 04
-0004:  05
-dump: 01 02 03 04 05
 C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log.c:88:test_hexdump_accepts_data:PASS
 C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log.c:89:test_assert_true_continues:PASS
 
@@ -32,7 +15,7 @@ C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log.c:89:test_assert_t
 OK
 </system-out>
 	</testcase>
-	<testcase name="kj_log/test_log_file_level" classname="kj_log/test_log_file_level" time="0.0191759" status="run">
+	<testcase name="kj_log/test_log_file_level" classname="kj_log/test_log_file_level" time="0.0255612" status="run">
 		<properties>
 			<property name="cmake_labels" value="kj_log" />
 		</properties>
@@ -46,7 +29,7 @@ C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_file_level.c:76:te
 OK
 </system-out>
 	</testcase>
-	<testcase name="kj_log/test_log_global_level" classname="kj_log/test_log_global_level" time="0.0158484" status="run">
+	<testcase name="kj_log/test_log_global_level" classname="kj_log/test_log_global_level" time="0.0191028" status="run">
 		<properties>
 			<property name="cmake_labels" value="kj_log" />
 		</properties>
@@ -60,23 +43,38 @@ C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_global_level.c:69:
 OK
 </system-out>
 	</testcase>
-	<testcase name="kj_log/test_log_backend" classname="kj_log/test_log_backend" time="0.0126727" status="run">
+	<testcase name="kj_log/test_log_backend" classname="kj_log/test_log_backend" time="0.0158926" status="run">
 		<properties>
 			<property name="cmake_labels" value="kj_log" />
 		</properties>
-		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_backend.c:110:test_info_forwards_metadata_and_text:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_backend.c:111:test_each_level_is_forwarded:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_backend.c:112:test_tagged_macro_uses_explicit_tag:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_backend.c:113:test_hexdump_forwards_arguments:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_backend.c:114:test_assert_false_reports_and_continues:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_backend.c:115:test_assert_true_does_not_report:PASS
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_backend.c:102:test_info_forwards_level_tag_and_text:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_backend.c:103:test_each_level_is_forwarded:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_backend.c:104:test_tagged_macro_uses_explicit_tag:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_backend.c:105:test_hexdump_forwards_arguments:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_backend.c:106:test_assert_false_reports_and_continues:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_backend.c:107:test_assert_true_does_not_report:PASS
 
 -----------------------
 6 Tests 0 Failures 0 Ignored 
 OK
 </system-out>
 	</testcase>
-	<testcase name="kj_log/test_log_disabled" classname="kj_log/test_log_disabled" time="0.0095686" status="run">
+	<testcase name="kj_log/test_log_port" classname="kj_log/test_log_port" time="0.0094615" status="run">
+		<properties>
+			<property name="cmake_labels" value="kj_log" />
+		</properties>
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_port.c:121:test_no_backend_drops:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_port.c:122:test_registered_backend_receives_metadata:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_port.c:123:test_unregister_stops_output:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_port.c:124:test_registered_hexdump_receives:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_port.c:125:test_hexdump_unregister_stops:PASS
+
+-----------------------
+5 Tests 0 Failures 0 Ignored 
+OK
+</system-out>
+	</testcase>
+	<testcase name="kj_log/test_log_disabled" classname="kj_log/test_log_disabled" time="0.0126124" status="run">
 		<properties>
 			<property name="cmake_labels" value="kj_log" />
 		</properties>
@@ -92,7 +90,7 @@ C:\kojak_misc\document\kj_sdk\components\kj_log\test\test_log_disabled.c:86:test
 OK
 </system-out>
 	</testcase>
-	<testcase name="kj_log/test_log_assert_off" classname="kj_log/test_log_assert_off" time="0.0062548" status="run">
+	<testcase name="kj_log/test_log_assert_off" classname="kj_log/test_log_assert_off" time="0.0063959" status="run">
 		<properties>
 			<property name="cmake_labels" value="kj_log" />
 		</properties>

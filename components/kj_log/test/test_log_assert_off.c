@@ -1,6 +1,6 @@
 /*
  * 断言关闭测试：KJ_LOG_CONFIG_ASSERT_ENABLE 由 CMake 定义为 0，
- * KJ_LOG_ASSERT() 必须展开为空，条件不被求值。
+ * KJ_ASSERT() 必须展开为空，条件不被求值。
  */
 #include "unity.h"
 #include "kj_log.h"
@@ -22,14 +22,14 @@ static void test_assert_is_compiled_out(void)
 {
     int counter = 0;
 
-    KJ_LOG_ASSERT(++counter == 0);
+    KJ_ASSERT(++counter == 0);
 
     TEST_ASSERT_EQUAL_INT(0, counter);
 }
 
 static void test_assert_true_continues(void)
 {
-    KJ_LOG_ASSERT(1);
+    KJ_ASSERT(1);
 
     TEST_PASS();
 }

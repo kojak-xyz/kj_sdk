@@ -1,10 +1,10 @@
-# kj_log 是纯宏组件：没有源文件，只导出 include/config 头文件路径。
-add_library(kj_log INTERFACE)
-target_include_directories(kj_log INTERFACE include config)
-target_compile_features(kj_log INTERFACE c_std_99)
+# kj_log 由宏接口和一个小型输出端口源文件组成，导出 include/config 头文件路径。
+add_library(kj_log STATIC src/kj_log_port.c)
+target_include_directories(kj_log PUBLIC include config)
+target_compile_features(kj_log PUBLIC c_std_99)
 
 if(KJ_TEST_UTIL)
-    # 默认配置：printf 后端，全部等级打开
+    # 默认配置：端口转发，全部等级打开；未注册后端时静默丢弃
     kj_add_test(test_log
         SOURCES test/test_log.c
         LIBS    kj_log
@@ -29,6 +29,12 @@ if(KJ_TEST_UTIL)
         LIBS    kj_log
     )
 
+    # 输出端口：注册、转发、注销和空后端丢弃
+    kj_add_test(test_log_port
+        SOURCES test/test_log_port.c
+        LIBS    kj_log
+    )
+
     # 总开关关闭：所有日志宏展开为空
     kj_add_test(test_log_disabled
         SOURCES test/test_log_disabled.c
@@ -36,7 +42,7 @@ if(KJ_TEST_UTIL)
         DEFINES KJ_LOG_CONFIG_OUTPUT_ENABLE=0
     )
 
-    # 断言关闭：KJ_LOG_ASSERT 展开为空
+    # 断言关闭：KJ_ASSERT 展开为空
     kj_add_test(test_log_assert_off
         SOURCES test/test_log_assert_off.c
         LIBS    kj_log

@@ -19,9 +19,6 @@ typedef struct capture_entry
 {
     int level;
     char tag[64];
-    char file[256];
-    char func[64];
-    int line;
     char text[256];
 } capture_entry_t;
 
@@ -40,14 +37,13 @@ extern capture_t g_capture;
 
 void capture_reset(void);
 
-void capture_output(int level, const char *tag, const char *file,
-                    const char *func, int line, const char *fmt, ...);
+void capture_output(int level, const char *tag, const char *fmt, ...);
 
 void capture_hexdump(const char *tag, int width, const void *buf, size_t size);
 
 /* 覆盖 kj_log 默认配置中的两个输出后端。 */
-#define KJ_LOG_CONFIG_OUTPUT(level, tag, file, func, line, ...) \
-    capture_output((level), (tag), (file), (func), (line), __VA_ARGS__)
+#define KJ_LOG_CONFIG_OUTPUT(level, tag, ...) \
+    capture_output((level), (tag), __VA_ARGS__)
 
 #define KJ_LOG_CONFIG_HEXDUMP(tag, width, buf, size) \
     capture_hexdump((tag), (width), (buf), (size))

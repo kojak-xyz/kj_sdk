@@ -63,14 +63,14 @@ static void test_assert_still_evaluates_expression(void)
 {
     int counter = 0;
 
-    KJ_LOG_ASSERT(++counter == 0);
+    KJ_ASSERT(++counter == 0);
 
     TEST_ASSERT_EQUAL_INT(1, counter);
 }
 
 static void test_assert_true_continues(void)
 {
-    KJ_LOG_ASSERT(1);
+    KJ_ASSERT(1);
 
     TEST_PASS();
 }

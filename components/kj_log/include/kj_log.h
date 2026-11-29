@@ -81,29 +81,29 @@
  * KJ_LOG_CONFIG_ASSERT_HALT()。默认的 halt 是死循环，可在配置头中换成
  * 工程自己的复位、看门狗或异常处理。
  *
- * KJ_LOG_CONFIG_ASSERT_ENABLE 为 0 时 KJ_LOG_ASSERT() 展开为空；输出被
+ * KJ_LOG_CONFIG_ASSERT_ENABLE 为 0 时 KJ_ASSERT() 展开为空；输出被
  * KJ_LOG_CONFIG_OUTPUT_ENABLE 关闭时断言仍然生效，但不会打印。
  */
 #if KJ_LOG_CONFIG_ASSERT_ENABLE
 #if KJ_LOG_CONFIG_OUTPUT_ENABLE
-#define KJ_LOG_ASSERT_PRINT(...) \
+#define KJ_ASSERT_PRINT(...) \
     KJ_LOG_CONFIG_OUTPUT(KJ_LOG_LVL_ASSERT, KJ_LOG_TAG, \
-                         __FILE__, __func__, __LINE__, __VA_ARGS__)
+                         __VA_ARGS__)
 #else
-#define KJ_LOG_ASSERT_PRINT(...) ((void)0)
+#define KJ_ASSERT_PRINT(...) ((void)0)
 #endif
 
-#define KJ_LOG_ASSERT(expr) \
+#define KJ_ASSERT(expr) \
     do \
     { \
         if (!(expr)) \
         { \
-            KJ_LOG_ASSERT_PRINT("##Assert! f:%s l:%d", __func__, __LINE__); \
+            KJ_ASSERT_PRINT("##Assert! f:%s l:%d", __func__, __LINE__); \
             KJ_LOG_CONFIG_ASSERT_HALT(); \
         } \
     } while (0)
 #else
-#define KJ_LOG_ASSERT(expr) ((void)0)
+#define KJ_ASSERT(expr) ((void)0)
 #endif
 
 /*
@@ -113,7 +113,7 @@
 #if KJ_LOG_OUTPUT_ENABLED(KJ_LOG_LVL_ASSERT)
 #define kj_log_a(...) \
     KJ_LOG_CONFIG_OUTPUT(KJ_LOG_LVL_ASSERT, KJ_LOG_TAG, \
-                         __FILE__, __func__, __LINE__, __VA_ARGS__)
+                         __VA_ARGS__)
 #else
 #define kj_log_a(...) ((void)0)
 #endif
@@ -121,7 +121,7 @@
 #if KJ_LOG_OUTPUT_ENABLED(KJ_LOG_LVL_ERROR)
 #define kj_log_e(...) \
     KJ_LOG_CONFIG_OUTPUT(KJ_LOG_LVL_ERROR, KJ_LOG_TAG, \
-                         __FILE__, __func__, __LINE__, __VA_ARGS__)
+                         __VA_ARGS__)
 #else
 #define kj_log_e(...) ((void)0)
 #endif
@@ -129,7 +129,7 @@
 #if KJ_LOG_OUTPUT_ENABLED(KJ_LOG_LVL_WARN)
 #define kj_log_w(...) \
     KJ_LOG_CONFIG_OUTPUT(KJ_LOG_LVL_WARN, KJ_LOG_TAG, \
-                         __FILE__, __func__, __LINE__, __VA_ARGS__)
+                         __VA_ARGS__)
 #else
 #define kj_log_w(...) ((void)0)
 #endif
@@ -137,7 +137,7 @@
 #if KJ_LOG_OUTPUT_ENABLED(KJ_LOG_LVL_INFO)
 #define kj_log_i(...) \
     KJ_LOG_CONFIG_OUTPUT(KJ_LOG_LVL_INFO, KJ_LOG_TAG, \
-                         __FILE__, __func__, __LINE__, __VA_ARGS__)
+                         __VA_ARGS__)
 #else
 #define kj_log_i(...) ((void)0)
 #endif
@@ -145,7 +145,7 @@
 #if KJ_LOG_OUTPUT_ENABLED(KJ_LOG_LVL_DEBUG)
 #define kj_log_d(...) \
     KJ_LOG_CONFIG_OUTPUT(KJ_LOG_LVL_DEBUG, KJ_LOG_TAG, \
-                         __FILE__, __func__, __LINE__, __VA_ARGS__)
+                         __VA_ARGS__)
 #else
 #define kj_log_d(...) ((void)0)
 #endif
@@ -153,7 +153,7 @@
 #if KJ_LOG_OUTPUT_ENABLED(KJ_LOG_LVL_VERBOSE)
 #define kj_log_v(...) \
     KJ_LOG_CONFIG_OUTPUT(KJ_LOG_LVL_VERBOSE, KJ_LOG_TAG, \
-                         __FILE__, __func__, __LINE__, __VA_ARGS__)
+                         __VA_ARGS__)
 #else
 #define kj_log_v(...) ((void)0)
 #endif
@@ -165,7 +165,7 @@
 #if KJ_LOG_OUTPUT_ENABLED(KJ_LOG_LVL_ASSERT)
 #define kj_log_a_tag(tag, ...) \
     KJ_LOG_CONFIG_OUTPUT(KJ_LOG_LVL_ASSERT, (tag), \
-                         __FILE__, __func__, __LINE__, __VA_ARGS__)
+                         __VA_ARGS__)
 #else
 #define kj_log_a_tag(tag, ...) ((void)0)
 #endif
@@ -173,7 +173,7 @@
 #if KJ_LOG_OUTPUT_ENABLED(KJ_LOG_LVL_ERROR)
 #define kj_log_e_tag(tag, ...) \
     KJ_LOG_CONFIG_OUTPUT(KJ_LOG_LVL_ERROR, (tag), \
-                         __FILE__, __func__, __LINE__, __VA_ARGS__)
+                         __VA_ARGS__)
 #else
 #define kj_log_e_tag(tag, ...) ((void)0)
 #endif
@@ -181,7 +181,7 @@
 #if KJ_LOG_OUTPUT_ENABLED(KJ_LOG_LVL_WARN)
 #define kj_log_w_tag(tag, ...) \
     KJ_LOG_CONFIG_OUTPUT(KJ_LOG_LVL_WARN, (tag), \
-                         __FILE__, __func__, __LINE__, __VA_ARGS__)
+                         __VA_ARGS__)
 #else
 #define kj_log_w_tag(tag, ...) ((void)0)
 #endif
@@ -189,7 +189,7 @@
 #if KJ_LOG_OUTPUT_ENABLED(KJ_LOG_LVL_INFO)
 #define kj_log_i_tag(tag, ...) \
     KJ_LOG_CONFIG_OUTPUT(KJ_LOG_LVL_INFO, (tag), \
-                         __FILE__, __func__, __LINE__, __VA_ARGS__)
+                         __VA_ARGS__)
 #else
 #define kj_log_i_tag(tag, ...) ((void)0)
 #endif
@@ -197,7 +197,7 @@
 #if KJ_LOG_OUTPUT_ENABLED(KJ_LOG_LVL_DEBUG)
 #define kj_log_d_tag(tag, ...) \
     KJ_LOG_CONFIG_OUTPUT(KJ_LOG_LVL_DEBUG, (tag), \
-                         __FILE__, __func__, __LINE__, __VA_ARGS__)
+                         __VA_ARGS__)
 #else
 #define kj_log_d_tag(tag, ...) ((void)0)
 #endif
@@ -205,7 +205,7 @@
 #if KJ_LOG_OUTPUT_ENABLED(KJ_LOG_LVL_VERBOSE)
 #define kj_log_v_tag(tag, ...) \
     KJ_LOG_CONFIG_OUTPUT(KJ_LOG_LVL_VERBOSE, (tag), \
-                         __FILE__, __func__, __LINE__, __VA_ARGS__)
+                         __VA_ARGS__)
 #else
 #define kj_log_v_tag(tag, ...) ((void)0)
 #endif

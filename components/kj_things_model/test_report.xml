@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<testsuites><testsuite name="(empty)" tests="3" failures="0" disabled="0" skipped="0" hostname="" time="0" timestamp="2026-12-18T18:37:04"><testcase name="kj_things_model/test_frame" classname="kj_things_model/test_frame" time="0.107789" status="run">
+<testsuites><testsuite name="(empty)" tests="3" failures="0" disabled="0" skipped="0" hostname="" time="0" timestamp="2026-12-18T19:09:25"><testcase name="kj_things_model/test_frame" classname="kj_things_model/test_frame" time="0.0423114" status="run">
 		<properties>
 			<property name="cmake_labels" value="kj_things_model" />
 		</properties>
@@ -15,32 +15,32 @@ C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_frame.c:286:t
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="kj_things_model/test_prop" classname="kj_things_model/test_prop" time="0.0776661" status="run">
+	<testcase name="kj_things_model/test_prop" classname="kj_things_model/test_prop" time="0.0081551" status="run">
 		<properties>
 			<property name="cmake_labels" value="kj_things_model" />
 		</properties>
-		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:663:test_init_rejects_invalid_params:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:664:test_get_cached_props_and_errors:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:665:test_set_cached_prop_no_echo:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:666:test_business_write_triggers_and_permissions:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:667:test_string_and_bytes_api:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:668:test_get_hook_and_set_hook:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:669:test_action_sync_and_errors:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:670:test_action_pending_busy_and_stale_handle:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:671:test_pending_timeou...
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:666:test_init_rejects_invalid_params:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:667:test_get_cached_props_and_errors:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:668:test_set_cached_prop_no_echo:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:669:test_business_write_triggers_and_permissions:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:670:test_string_and_bytes_api:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:671:test_get_hook_and_set_hook:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:672:test_action_sync_and_errors:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:673:test_action_pending_busy_and_stale_handle:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_prop.c:674:test_pending_timeou...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="kj_things_model/test_channel" classname="kj_things_model/test_channel" time="0.0449433" status="run">
+	<testcase name="kj_things_model/test_channel" classname="kj_things_model/test_channel" time="0.0054995" status="run">
 		<properties>
 			<property name="cmake_labels" value="kj_things_model" />
 		</properties>
-		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_channel.c:522:test_upload_success_with_crc_and_retry:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_channel.c:523:test_upload_checksum_error:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_channel.c:524:test_upload_length_error_and_abort:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_channel.c:525:test_download_success_and_retry:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_channel.c:526:test_download_partial_end_and_start_errors:PASS
-C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_channel.c:527:test_channel_timeout_and_reset:PASS
+		<system-out>C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_channel.c:525:test_upload_success_with_crc_and_retry:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_channel.c:526:test_upload_checksum_error:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_channel.c:527:test_upload_length_error_and_abort:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_channel.c:528:test_download_success_and_retry:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_channel.c:529:test_download_partial_end_and_start_errors:PASS
+C:\kojak_misc\document\kj_sdk\components\kj_things_model\test\test_channel.c:530:test_channel_timeout_and_reset:PASS
 
 -----------------------
 6 Tests 0 Failures 0 Ignored 

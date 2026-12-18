@@ -6,10 +6,15 @@
 enum
 {
     PARSER_STATE_SYNC = 0,
-    PARSER_STATE_LEN = 1,
-    PARSER_STATE_BODY = 2,
-    PARSER_STATE_CRC_LO = 3,
-    PARSER_STATE_CRC_HI = 4
+    PARSER_STATE_VER = 1,
+    PARSER_STATE_FLAGS = 2,
+    PARSER_STATE_LEN_LO = 3,
+    PARSER_STATE_LEN_HI = 4,
+    PARSER_STATE_OPCODE = 5,
+    PARSER_STATE_TID = 6,
+    PARSER_STATE_PAYLOAD = 7,
+    PARSER_STATE_CRC_LO = 8,
+    PARSER_STATE_CRC_HI = 9
 };
 
 static uint16_t crc16_update(uint16_t crc, const uint8_t *data, uint16_t len)
@@ -76,7 +81,7 @@ uint32_t kj_tm_crc32(const uint8_t *data, uint16_t len)
 uint16_t kj_tm_frame_encode(uint8_t *out, uint16_t out_cap, uint8_t opcode, uint8_t tid,
                             const uint8_t *payload, uint16_t payload_len)
 {
-    uint8_t len_byte;
+    uint16_t len_field;
     uint16_t crc;
     uint16_t total;
 
@@ -95,22 +100,24 @@ uint16_t kj_tm_frame_encode(uint8_t *out, uint16_t out_cap, uint8_t opcode, uint
         return 0u;
     }
 
-    len_byte = (uint8_t)(KJ_TM_FRAME_HEADER_SIZE + payload_len);
+    len_field = (uint16_t)(2u + payload_len);
 
-    out[0] = (uint8_t)KJ_TM_FRAME_SYNC;
-    out[1] = len_byte;
-    out[2] = (uint8_t)KJ_TM_PROTOCOL_VERSION;
-    out[3] = 0u;
-    out[4] = opcode;
-    out[5] = tid;
+    out[KJ_TM_FRAME_OFF_SYNC] = (uint8_t)KJ_TM_FRAME_SYNC;
+    out[KJ_TM_FRAME_OFF_VER] = (uint8_t)KJ_TM_PROTOCOL_VERSION;
+    out[KJ_TM_FRAME_OFF_FLAGS] = 0u;
+    out[KJ_TM_FRAME_OFF_LEN_LO] = (uint8_t)(len_field & 0xFFu);
+    out[KJ_TM_FRAME_OFF_LEN_HI] = (uint8_t)((len_field >> 8) & 0xFFu);
+    out[KJ_TM_FRAME_OFF_OPCODE] = opcode;
+    out[KJ_TM_FRAME_OFF_TID] = tid;
     if (payload_len > 0u)
     {
-        memcpy(&out[6], payload, payload_len);
+        memcpy(&out[KJ_TM_FRAME_OFF_PAYLOAD], payload, payload_len);
     }
 
-    crc = kj_tm_crc16_ccitt(&out[1], (uint16_t)(1u + (uint16_t)len_byte));
-    out[6u + payload_len] = (uint8_t)(crc & 0xFFu);
-    out[7u + payload_len] = (uint8_t)((crc >> 8) & 0xFFu);
+    crc = kj_tm_crc16_ccitt(&out[KJ_TM_FRAME_OFF_VER],
+                            (uint16_t)(KJ_TM_FRAME_HEADER_SIZE + payload_len));
+    out[KJ_TM_FRAME_OFF_PAYLOAD + payload_len] = (uint8_t)(crc & 0xFFu);
+    out[KJ_TM_FRAME_OFF_PAYLOAD + payload_len + 1u] = (uint8_t)((crc >> 8) & 0xFFu);
 
     return total;
 }
@@ -124,6 +131,13 @@ void kj_tm_parser_init(kj_tm_parser_t *parser)
 
     memset(parser, 0, sizeof(*parser));
     parser->state = (uint8_t)PARSER_STATE_SYNC;
+}
+
+static void parser_recover(kj_tm_parser_t *parser, uint8_t byte)
+{
+    parser->state = (byte == (uint8_t)KJ_TM_FRAME_SYNC) ?
+                    (uint8_t)PARSER_STATE_VER :
+                    (uint8_t)PARSER_STATE_SYNC;
 }
 
 void kj_tm_parser_feed(kj_tm_parser_t *parser, const uint8_t *data, uint16_t len,
@@ -145,31 +159,76 @@ void kj_tm_parser_feed(kj_tm_parser_t *parser, const uint8_t *data, uint16_t len
             case PARSER_STATE_SYNC:
                 if (b == (uint8_t)KJ_TM_FRAME_SYNC)
                 {
-                    parser->state = (uint8_t)PARSER_STATE_LEN;
+                    parser->state = (uint8_t)PARSER_STATE_VER;
                 }
                 break;
 
-            case PARSER_STATE_LEN:
-                if ((b < KJ_TM_FRAME_HEADER_SIZE) ||
-                    (b > (uint8_t)(KJ_TM_FRAME_HEADER_SIZE + KJ_TM_FRAME_CONTENT_MAX)))
+            case PARSER_STATE_VER:
+                if (b != (uint8_t)KJ_TM_PROTOCOL_VERSION)
                 {
-                    parser->state = (b == (uint8_t)KJ_TM_FRAME_SYNC) ?
-                                    (uint8_t)PARSER_STATE_LEN :
-                                    (uint8_t)PARSER_STATE_SYNC;
+                    parser_recover(parser, b);
                     break;
                 }
-                parser->body_len = b;
-                parser->buf[0] = b;
-                parser->pos = 0u;
+                parser->version = b;
                 parser->crc = crc16_update(0xFFFFu, &b, 1u);
-                parser->state = (uint8_t)PARSER_STATE_BODY;
+                parser->state = (uint8_t)PARSER_STATE_FLAGS;
                 break;
 
-            case PARSER_STATE_BODY:
-                parser->buf[1u + parser->pos] = b;
+            case PARSER_STATE_FLAGS:
+                if ((b & (uint8_t)(~KJ_TM_FRAME_FLAG_INITIATOR)) != 0u)
+                {
+                    parser_recover(parser, b);
+                    break;
+                }
+                parser->flags = b;
+                parser->crc = crc16_update(parser->crc, &b, 1u);
+                parser->state = (uint8_t)PARSER_STATE_LEN_LO;
+                break;
+
+            case PARSER_STATE_LEN_LO:
+                parser->len = (uint16_t)b;
+                parser->crc = crc16_update(parser->crc, &b, 1u);
+                parser->state = (uint8_t)PARSER_STATE_LEN_HI;
+                break;
+
+            case PARSER_STATE_LEN_HI:
+                parser->len = (uint16_t)(parser->len | ((uint16_t)b << 8));
+                parser->crc = crc16_update(parser->crc, &b, 1u);
+                if ((parser->len < 2u) ||
+                    (parser->len > (uint16_t)(2u + KJ_TM_FRAME_CONTENT_MAX)))
+                {
+                    parser_recover(parser, b);
+                    break;
+                }
+                parser->state = (uint8_t)PARSER_STATE_OPCODE;
+                break;
+
+            case PARSER_STATE_OPCODE:
+                parser->opcode = b;
+                parser->crc = crc16_update(parser->crc, &b, 1u);
+                parser->state = (uint8_t)PARSER_STATE_TID;
+                break;
+
+            case PARSER_STATE_TID:
+                parser->tid = b;
+                parser->crc = crc16_update(parser->crc, &b, 1u);
+                parser->payload_len = (uint16_t)(parser->len - 2u);
+                parser->pos = 0u;
+                if (parser->payload_len == 0u)
+                {
+                    parser->state = (uint8_t)PARSER_STATE_CRC_LO;
+                }
+                else
+                {
+                    parser->state = (uint8_t)PARSER_STATE_PAYLOAD;
+                }
+                break;
+
+            case PARSER_STATE_PAYLOAD:
+                parser->payload[parser->pos] = b;
                 parser->pos++;
                 parser->crc = crc16_update(parser->crc, &b, 1u);
-                if (parser->pos >= parser->body_len)
+                if (parser->pos >= parser->payload_len)
                 {
                     parser->state = (uint8_t)PARSER_STATE_CRC_LO;
                 }
@@ -183,19 +242,19 @@ void kj_tm_parser_feed(kj_tm_parser_t *parser, const uint8_t *data, uint16_t len
             case PARSER_STATE_CRC_HI:
             {
                 uint16_t got = (uint16_t)((uint16_t)b << 8) | parser->expected_crc;
-                uint8_t ver = parser->buf[1];
-                uint8_t flags = parser->buf[2];
-                uint8_t opcode = parser->buf[3];
-                uint8_t tid = parser->buf[4];
-                uint16_t payload_len = (uint16_t)(parser->body_len - KJ_TM_FRAME_HEADER_SIZE);
-
-                if ((got == parser->crc) &&
-                    (ver == (uint8_t)KJ_TM_PROTOCOL_VERSION) &&
-                    ((flags & (uint8_t)(~KJ_TM_FRAME_FLAG_INITIATOR)) == 0u))
+                if (got == parser->crc)
                 {
                     if (handler != NULL)
                     {
-                        handler(ctx, opcode, tid, &parser->buf[5], payload_len);
+                        kj_tm_frame_view_t view;
+                        view.version = parser->version;
+                        view.flags = parser->flags;
+                        view.len = parser->len;
+                        view.opcode = parser->opcode;
+                        view.tid = parser->tid;
+                        view.payload = parser->payload;
+                        view.payload_len = parser->payload_len;
+                        handler(ctx, &view);
                     }
                 }
             }

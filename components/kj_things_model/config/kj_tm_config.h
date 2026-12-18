@@ -44,6 +44,16 @@
 #define KJ_TM_CONFIG_CHANNEL_TIMEOUT_MS 5000u
 #endif
 
+/* 单帧最大字节数（含 sync、头、负载与 CRC16）。P0 默认 128，资源宽松设备可调大。 */
+#ifndef KJ_TM_CONFIG_FRAME_MAX_SIZE
+#define KJ_TM_CONFIG_FRAME_MAX_SIZE 128u
+#endif
+
+/* 单帧负载（payload）最大字节数。 */
+#ifndef KJ_TM_CONFIG_FRAME_CONTENT_MAX
+#define KJ_TM_CONFIG_FRAME_CONTENT_MAX 112u
+#endif
+
 /* 属性值的最大字节数。超过此长度的数据必须使用通道。 */
 #ifndef KJ_TM_CONFIG_PROP_VALUE_MAX
 #define KJ_TM_CONFIG_PROP_VALUE_MAX 64u

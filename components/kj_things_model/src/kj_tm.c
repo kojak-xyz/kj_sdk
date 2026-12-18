@@ -7,14 +7,13 @@ KJ_STATIC_ASSERT(KJ_TM_CONFIG_PROP_VALUE_MAX <= 64u);
 KJ_STATIC_ASSERT(KJ_TM_CONFIG_MAX_ARGS <= 2u);
 KJ_STATIC_ASSERT(KJ_TM_CONFIG_ARGS_MAX_BYTES <= KJ_TM_FRAME_CONTENT_MAX);
 KJ_STATIC_ASSERT(KJ_TM_CONFIG_CHANNEL_MAX_CHUNK <= KJ_TM_FRAME_CONTENT_MAX);
+KJ_STATIC_ASSERT(KJ_TM_FRAME_MAX_WIRE_SIZE <= KJ_TM_FRAME_MAX_SIZE);
 
 enum
 {
     PENDING_STATE_IDLE = 0,
     PENDING_STATE_ACTIVE = 1
 };
-
-#define PENDING_MSG_PAYLOAD_MAX (KJ_TM_FRAME_CONTENT_MAX - 6u)
 
 static bool prop_is_variable(const kj_tm_prop_t *prop)
 {
@@ -148,18 +147,19 @@ static kj_ret_t send_payload(kj_tm_t *tm, uint8_t opcode, uint8_t tid, uint16_t 
 #if KJ_TM_CONFIG_ENABLE_NOTIFY
 static uint8_t *tx_payload_begin(kj_tm_t *tm, uint8_t opcode, uint8_t tid)
 {
-    tm->tx_buf[0] = (uint8_t)KJ_TM_FRAME_SYNC;
-    tm->tx_buf[1] = 0u;
-    tm->tx_buf[2] = (uint8_t)KJ_TM_PROTOCOL_VERSION;
-    tm->tx_buf[3] = 0u;
-    tm->tx_buf[4] = opcode;
-    tm->tx_buf[5] = tid;
-    return &tm->tx_buf[6];
+    tm->tx_buf[KJ_TM_FRAME_OFF_SYNC] = (uint8_t)KJ_TM_FRAME_SYNC;
+    tm->tx_buf[KJ_TM_FRAME_OFF_VER] = (uint8_t)KJ_TM_PROTOCOL_VERSION;
+    tm->tx_buf[KJ_TM_FRAME_OFF_FLAGS] = 0u;
+    tm->tx_buf[KJ_TM_FRAME_OFF_LEN_LO] = 0u;
+    tm->tx_buf[KJ_TM_FRAME_OFF_LEN_HI] = 0u;
+    tm->tx_buf[KJ_TM_FRAME_OFF_OPCODE] = opcode;
+    tm->tx_buf[KJ_TM_FRAME_OFF_TID] = tid;
+    return &tm->tx_buf[KJ_TM_FRAME_OFF_PAYLOAD];
 }
 
 static kj_ret_t tx_payload_end(kj_tm_t *tm, uint16_t payload_len)
 {
-    uint8_t len_byte;
+    uint16_t len_field;
     uint16_t crc;
     uint16_t total;
 
@@ -172,11 +172,13 @@ static kj_ret_t tx_payload_end(kj_tm_t *tm, uint16_t payload_len)
         return KJ_ERR_DATA_SIZE;
     }
 
-    len_byte = (uint8_t)(KJ_TM_FRAME_HEADER_SIZE + payload_len);
-    tm->tx_buf[1] = len_byte;
-    crc = kj_tm_crc16_ccitt(&tm->tx_buf[1], (uint16_t)(1u + (uint16_t)len_byte));
-    tm->tx_buf[6u + payload_len] = (uint8_t)(crc & 0xFFu);
-    tm->tx_buf[7u + payload_len] = (uint8_t)((crc >> 8) & 0xFFu);
+    len_field = (uint16_t)(2u + payload_len);
+    tm->tx_buf[KJ_TM_FRAME_OFF_LEN_LO] = (uint8_t)(len_field & 0xFFu);
+    tm->tx_buf[KJ_TM_FRAME_OFF_LEN_HI] = (uint8_t)((len_field >> 8) & 0xFFu);
+    crc = kj_tm_crc16_ccitt(&tm->tx_buf[KJ_TM_FRAME_OFF_VER],
+                            (uint16_t)(KJ_TM_FRAME_HEADER_SIZE + payload_len));
+    tm->tx_buf[KJ_TM_FRAME_OFF_PAYLOAD + payload_len] = (uint8_t)(crc & 0xFFu);
+    tm->tx_buf[KJ_TM_FRAME_OFF_PAYLOAD + payload_len + 1u] = (uint8_t)((crc >> 8) & 0xFFu);
     total = (uint16_t)(KJ_TM_FRAME_MIN_SIZE + payload_len);
     return tm->send_fn(tm->send_ctx, tm->tx_buf, total);
 }
@@ -1264,10 +1266,13 @@ static void dispatch_channel_request(kj_tm_t *tm, uint8_t opcode, uint8_t tid,
     }
 }
 
-static void process_frame(void *ctx, uint8_t opcode, uint8_t tid,
-                          const uint8_t *payload, uint16_t payload_len)
+static void process_frame(void *ctx, const kj_tm_frame_view_t *frame)
 {
     kj_tm_t *tm = (kj_tm_t *)ctx;
+    uint8_t opcode = frame->opcode;
+    uint8_t tid = frame->tid;
+    const uint8_t *payload = frame->payload;
+    uint16_t payload_len = frame->payload_len;
 
     if (opcode == (uint8_t)KJ_TM_OP_EVENT_ACK)
     {

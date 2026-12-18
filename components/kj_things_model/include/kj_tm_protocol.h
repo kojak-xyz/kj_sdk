@@ -16,21 +16,43 @@ extern "C"
  * kj_things_model 线协议定义（v1）。
  *
  * 帧格式（字节流，多字节整数统一小端）：
- *   [sync 0xA5][len][version][flags][opcode][tid][payload...][crc16_lo][crc16_hi]
+ *   [sync 0xA5][ver][flags][len_lo][len_hi][opcode][tid][payload...][crc16_lo][crc16_hi]
  *
- * - len 为 version..payload 的字节数，范围 4..(4 + KJ_TM_FRAME_CONTENT_MAX)
- * - 最大整帧 128 字节，payload 最大 112 字节
- * - crc16 为 CRC16-CCITT-FALSE（poly=0x1021, init=0xFFFF），覆盖 len 字节
- *   到 payload 末尾，结果小端存放
- * - flags bit0 预留为发起方位（0=请求方，1=服务方），v1 固定为 0
+ * 各字段位置：
+ *   0: sync
+ *   1: ver（协议版本，当前 0x01；放在长度之前，未来版本可重新解释后续布局）
+ *   2: flags（bit0 预留发起方位，v1 固定为 0；其余位保留）
+ *   3..4: len（小端 16 位；值为 opcode+tid+payload 的字节数，范围 2..2+CONTENT_MAX）
+ *   5: opcode
+ *   6: tid
+ *   7..: payload（最大 KJ_TM_FRAME_CONTENT_MAX 字节）
+ *   7+payload_len: crc16 低字节；8+payload_len: crc16 高字节
+ *
+ * - crc16 为 CRC16-CCITT-FALSE（poly=0x1021, init=0xFFFF），覆盖 ver 到
+ *   payload 末尾（即 sync 之后、CRC 之前的全部字节），结果小端存放
+ * - 整帧最大字节数与 payload 上限由 KJ_TM_CONFIG_FRAME_MAX_SIZE /
+ *   KJ_TM_CONFIG_FRAME_CONTENT_MAX 配置；P0 默认 128 / 112
  */
 
 #define KJ_TM_FRAME_SYNC          0xA5u
 #define KJ_TM_PROTOCOL_VERSION    0x01u
-#define KJ_TM_FRAME_MAX_SIZE      128u
-#define KJ_TM_FRAME_CONTENT_MAX   112u
-#define KJ_TM_FRAME_HEADER_SIZE   4u
-#define KJ_TM_FRAME_MIN_SIZE      8u  /* sync+len+hdr+crc */
+#define KJ_TM_FRAME_MAX_SIZE      (KJ_TM_CONFIG_FRAME_MAX_SIZE)
+#define KJ_TM_FRAME_CONTENT_MAX   (KJ_TM_CONFIG_FRAME_CONTENT_MAX)
+
+/* 帧内字段偏移。 */
+#define KJ_TM_FRAME_OFF_SYNC      0u
+#define KJ_TM_FRAME_OFF_VER       1u
+#define KJ_TM_FRAME_OFF_FLAGS     2u
+#define KJ_TM_FRAME_OFF_LEN_LO    3u
+#define KJ_TM_FRAME_OFF_LEN_HI    4u
+#define KJ_TM_FRAME_OFF_OPCODE    5u
+#define KJ_TM_FRAME_OFF_TID       6u
+#define KJ_TM_FRAME_OFF_PAYLOAD   7u
+
+/* sync 之后、payload 之前固定头长度：ver(1)+flags(1)+len(2)+opcode(1)+tid(1)。 */
+#define KJ_TM_FRAME_HEADER_SIZE   6u
+/* 帧固定开销：sync(1)+固定头(6)+crc(2) = 9。 */
+#define KJ_TM_FRAME_MIN_SIZE      9u
 #define KJ_TM_FRAME_MAX_WIRE_SIZE (KJ_TM_FRAME_MIN_SIZE + KJ_TM_FRAME_CONTENT_MAX)
 
 #define KJ_TM_FRAME_FLAG_INITIATOR 0x01u
@@ -175,18 +197,34 @@ typedef struct kj_tm_args_builder
     uint8_t count;
 } kj_tm_args_builder_t;
 
-/* 帧解析回调。payload 指向解析器内部缓冲，只在回调期间有效。 */
-typedef void (*kj_tm_frame_handler_fn_t)(void *ctx, uint8_t opcode, uint8_t tid,
-                                         const uint8_t *payload, uint16_t payload_len);
+/* 解析完成后的帧视图；payload 指向解析器内部缓冲，只在回调期间有效。 */
+typedef struct kj_tm_frame_view
+{
+    uint8_t version;
+    uint8_t flags;
+    uint16_t len; /* 线上 len 字段：opcode+tid+payload 字节数 */
+    uint8_t opcode;
+    uint8_t tid;
+    const uint8_t *payload;
+    uint16_t payload_len;
+} kj_tm_frame_view_t;
+
+typedef void (*kj_tm_frame_handler_fn_t)(void *ctx, const kj_tm_frame_view_t *frame);
 
 typedef struct kj_tm_parser
 {
     uint8_t state;
-    uint8_t body_len;
+    uint8_t version;
+    uint8_t flags;
+    uint8_t opcode;
+    uint8_t tid;
+    uint16_t len;
+    uint16_t payload_len;
     uint16_t pos;
     uint16_t crc;
     uint16_t expected_crc;
-    uint8_t buf[KJ_TM_FRAME_MAX_SIZE];
+    /* 解析出的 payload，按需读取；回调期间有效。 */
+    uint8_t payload[KJ_TM_FRAME_CONTENT_MAX];
 } kj_tm_parser_t;
 
 /* 小端读写助手。 */

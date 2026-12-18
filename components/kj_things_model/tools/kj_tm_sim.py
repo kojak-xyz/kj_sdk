@@ -25,10 +25,9 @@ from collections import deque
 
 FRAME_SYNC = 0xA5
 PROTOCOL_VERSION = 0x01
-FRAME_HEADER_SIZE = 4
+FRAME_HEADER_SIZE = 6  # ver+flags+len(2)+opcode+tid
 FRAME_CONTENT_MAX = 112
-FRAME_MAX_BODY = FRAME_HEADER_SIZE + FRAME_CONTENT_MAX
-FRAME_MIN_SIZE = 8
+FRAME_MIN_SIZE = 9  # sync+header+crc16
 
 OP_GET_PROP_REQ = 0x01
 OP_GET_PROP_RSP = 0x02
@@ -166,9 +165,11 @@ def crc32_ieee(data: bytes) -> int:
 def encode_frame(opcode: int, tid: int, payload: bytes = b"") -> bytes:
     if len(payload) > FRAME_CONTENT_MAX:
         raise ValueError("payload too long: %d" % len(payload))
-    body = struct.pack("<BBBB", PROTOCOL_VERSION, 0, opcode, tid) + payload
-    length = len(body)
-    head = bytes([FRAME_SYNC, length]) + body
+    len_field = 2 + len(payload)
+    head = (bytes([FRAME_SYNC, PROTOCOL_VERSION, 0]) +
+            struct.pack("<H", len_field) +
+            bytes([opcode, tid]) +
+            payload)
     crc = crc16_ccitt(head[1:])
     return head + struct.pack("<H", crc)
 
@@ -187,13 +188,17 @@ class FrameParser:
                 break
             if idx > 0:
                 del self.buf[:idx]
-            if len(self.buf) < 2:
+            # [sync 1][ver 1][flags 1][len 2][opcode 1][tid 1]
+            if len(self.buf) < 7:
                 break
-            body_len = self.buf[1]
-            if body_len < FRAME_HEADER_SIZE or body_len > FRAME_MAX_BODY:
+            ver = self.buf[1]
+            flags = self.buf[2]
+            len_field = self.buf[3] | (self.buf[4] << 8)
+            if (ver != PROTOCOL_VERSION) or ((flags & ~0x01) != 0) or \
+                    (len_field < 2) or (len_field > 2 + FRAME_CONTENT_MAX):
                 del self.buf[0]
                 continue
-            total = 1 + 1 + body_len + 2
+            total = 7 + len_field
             if len(self.buf) < total:
                 break
             raw = bytes(self.buf[:total])
@@ -202,10 +207,10 @@ class FrameParser:
             calc_crc = crc16_ccitt(raw[1:total - 2])
             if got_crc != calc_crc:
                 continue
-            ver, flags, opcode, tid = struct.unpack_from("<BBBB", raw, 2)
-            if ver != PROTOCOL_VERSION or (flags & ~0x01) != 0:
-                continue
-            frames.append(Frame(ver, flags, opcode, tid, raw[6:total - 2]))
+            opcode = raw[5]
+            tid = raw[6]
+            payload = raw[7:total - 2]
+            frames.append(Frame(ver, flags, opcode, tid, payload))
         return frames
 
 
@@ -596,9 +601,10 @@ def run_selftest() -> int:
 
     # 2. 帧编码与 C 端布局一致
     frame = encode_frame(0x03, 0x07, bytes([0x11, 0x22, 0x33]))
-    assert frame[0] == 0xA5 and frame[1] == 7
-    assert frame[2] == 1 and frame[4] == 0x03 and frame[5] == 0x07
-    assert frame[6:9] == bytes([0x11, 0x22, 0x33])
+    assert frame[0] == 0xA5 and frame[1] == 0x01 and frame[2] == 0x00
+    assert frame[3] == 0x05 and frame[4] == 0x00
+    assert frame[5] == 0x03 and frame[6] == 0x07
+    assert frame[7:10] == bytes([0x11, 0x22, 0x33])
     parser = FrameParser()
     got = parser.feed(frame[:5]) + parser.feed(frame[5:])
     assert len(got) == 1 and got[0].opcode == 0x03 and got[0].tid == 0x07

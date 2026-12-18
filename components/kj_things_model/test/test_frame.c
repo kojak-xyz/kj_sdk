@@ -13,17 +13,16 @@ typedef struct
     uint16_t count;
 } frame_capture_t;
 
-static void capture_handler(void *ctx, uint8_t opcode, uint8_t tid,
-                            const uint8_t *payload, uint16_t payload_len)
+static void capture_handler(void *ctx, const kj_tm_frame_view_t *frame)
 {
     frame_capture_t *cap = (frame_capture_t *)ctx;
 
-    cap->opcode = opcode;
-    cap->tid = tid;
-    cap->payload_len = payload_len;
-    if (payload_len > 0u)
+    cap->opcode = frame->opcode;
+    cap->tid = frame->tid;
+    cap->payload_len = frame->payload_len;
+    if (frame->payload_len > 0u)
     {
-        memcpy(cap->payload, payload, payload_len);
+        memcpy(cap->payload, frame->payload, frame->payload_len);
     }
     cap->count++;
 }
@@ -60,19 +59,20 @@ static void test_frame_encode_layout(void)
     total = kj_tm_frame_encode(frame, (uint16_t)sizeof(frame), 0x03u, 0x07u,
                                payload, (uint16_t)sizeof(payload));
 
-    TEST_ASSERT_EQUAL_UINT16(11u, total);
+    TEST_ASSERT_EQUAL_UINT16(12u, total);
     TEST_ASSERT_EQUAL_HEX8(0xA5u, frame[0]);
-    TEST_ASSERT_EQUAL_HEX8(7u, frame[1]);
-    TEST_ASSERT_EQUAL_HEX8(0x01u, frame[2]);
-    TEST_ASSERT_EQUAL_HEX8(0x00u, frame[3]);
-    TEST_ASSERT_EQUAL_HEX8(0x03u, frame[4]);
-    TEST_ASSERT_EQUAL_HEX8(0x07u, frame[5]);
-    TEST_ASSERT_EQUAL_HEX8(0x11u, frame[6]);
-    TEST_ASSERT_EQUAL_HEX8(0x22u, frame[7]);
-    TEST_ASSERT_EQUAL_HEX8(0x33u, frame[8]);
-    crc = kj_tm_crc16_ccitt(&frame[1], 8u);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)(crc & 0xFFu), frame[9]);
-    TEST_ASSERT_EQUAL_HEX8((uint8_t)(crc >> 8), frame[10]);
+    TEST_ASSERT_EQUAL_HEX8(0x01u, frame[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x00u, frame[2]);
+    TEST_ASSERT_EQUAL_HEX8(0x05u, frame[3]);
+    TEST_ASSERT_EQUAL_HEX8(0x00u, frame[4]);
+    TEST_ASSERT_EQUAL_HEX8(0x03u, frame[5]);
+    TEST_ASSERT_EQUAL_HEX8(0x07u, frame[6]);
+    TEST_ASSERT_EQUAL_HEX8(0x11u, frame[7]);
+    TEST_ASSERT_EQUAL_HEX8(0x22u, frame[8]);
+    TEST_ASSERT_EQUAL_HEX8(0x33u, frame[9]);
+    crc = kj_tm_crc16_ccitt(&frame[1], 9u);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)(crc & 0xFFu), frame[10]);
+    TEST_ASSERT_EQUAL_HEX8((uint8_t)(crc >> 8), frame[11]);
 }
 
 static void test_frame_encode_rejects_oversize(void)
@@ -98,7 +98,7 @@ static void test_parser_reassembles_split_frame(void)
     memset(&cap, 0, sizeof(cap));
     total = kj_tm_frame_encode(frame, (uint16_t)sizeof(frame), 0x09u, 0x5Au,
                                payload, (uint16_t)sizeof(payload));
-    TEST_ASSERT_EQUAL_UINT16(11u, total);
+    TEST_ASSERT_EQUAL_UINT16(12u, total);
 
     kj_tm_parser_init(&parser);
     for (i = 0; i < total; i++)
@@ -143,7 +143,7 @@ static void test_parser_drops_unknown_version(void)
     memset(&cap, 0, sizeof(cap));
     total = kj_tm_frame_encode(frame, (uint16_t)sizeof(frame), 0x01u, 0x02u,
                                payload, (uint16_t)sizeof(payload));
-    frame[2] = 0x02u;
+    frame[1] = 0x02u;
     crc = kj_tm_crc16_ccitt(&frame[1], (uint16_t)(total - 3u));
     frame[total - 2u] = (uint8_t)(crc & 0xFFu);
     frame[total - 1u] = (uint8_t)(crc >> 8);

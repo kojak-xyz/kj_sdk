@@ -7,7 +7,8 @@
 - 目标设备：Cortex-M0+/M3，Flash ≤ 64KB、RAM ≤ 16KB，无动态内存、无 OS（也支持 RTOS 任务中运行）
 - 单链路 1:1 直连，单向主从：请求方（request）- 服务方（response）
 - 单活跃事务：同一时刻只允许一个控制事务、挂起上下文或通道 bulk 上下文
-- 收发各 128B 缓冲，整帧最大 128B，内容区（payload）最大 112B
+- 默认收发各 128B 缓冲（`KJ_TM_CONFIG_FRAME_MAX_SIZE=128`），内容区（payload）默认最大 112B
+  （`KJ_TM_CONFIG_FRAME_CONTENT_MAX=112`）；两个值均可编译期调大以适配资源更丰富的设备
 - 属性值 ≤ 64B；事件/方法最多 2 个参数，参数编码总长 ≤ 96B
 - 多字节整数统一小端（LE）；float 为 IEEE754 32 位小端
 - 不包含：live 实时流运行时、多跳 mesh/中继固件、并发多事务、抢占中止、多帧属性、原子组事务、持久化、协议层安全/配对、订阅、运行期能力发现、IDL/代码生成
@@ -15,20 +16,22 @@
 ## 2. 帧格式
 
 ```
-偏移:  0     1     2        3       4      5      6 ... 6+plen-1   6+plen  7+plen
-     [0xA5][len][ver=1][flags][opcode][tid][payload...]         [crc_lo][crc_hi]
+偏移:  0     1           2        3        4         5        6       7 ... 7+plen-1   7+plen   8+plen
+     [0xA5][ver=1][flags][len_lo][len_hi][opcode][tid][payload...]              [crc_lo][crc_hi]
 ```
 
 - `sync`：固定 `0xA5`
-- `len`：`ver..payload` 的字节数（即 `4 + plen`），合法范围 `4..116`
-- `ver`：协议版本，当前 `0x01`；解析器丢弃其他版本帧
-- `flags`：bit0 预留发起方位（0=请求方，1=服务方），v1 必须为 0；其余位保留必须为 0，否则丢弃
+- `ver`：协议版本，当前 `0x01`。刻意放在长度之前：未来版本若要改变长度宽度或头布局，旧解析器只读版本字节即可拒绝
+- `flags`：bit0 预留发起方位（0=请求方，1=服务方），v1 必须为 0；其余位保留必须为 0，否则丢弃。放在长度之前，便于未来用标志位引入扩展头/扩展长度
+- `len`：2 字节小端，值为 `opcode + tid + payload` 的字节数（即 `2 + plen`），合法范围 `2 .. 2+KJ_TM_FRAME_CONTENT_MAX`；最大 65535，资源丰富设备调大帧缓冲后无需更换线格式
 - `opcode`：操作码
 - `tid`：事务标识，1 字节。请求方分配并在响应中原样回带；通知/ACK 帧为 0
-- `payload`：操作码相关的负载，最大 112 字节
-- `crc16`：CRC16-CCITT-FALSE（poly=0x1021，init=0xFFFF），覆盖范围从 `len` 字节到 `payload` 末尾，结果小端存放
+- `payload`：操作码相关的负载，默认最大 112 字节
+- `crc16`：CRC16-CCITT-FALSE（poly=0x1021，init=0xFFFF），覆盖从 `ver` 到 `payload` 末尾（sync 之后、CRC 之前）的全部字节，结果小端存放
 
-字节流成帧：UART 与 BLE GATT 统一视为可靠有序字节流，按 `0xA5` + `len` 长度解析，不依赖链路包边界。接收端遇到非法长度的 `0xA5` 时，如果当前字节本身也是 `0xA5` 则保持在找长度状态，否则回到找同步字节状态。CRC 错误、未知版本、非法 flags 的帧静默丢弃。
+默认开销：`sync(1)+ver(1)+flags(1)+len(2)+opcode(1)+tid(1)+crc(2)=9` 字节，最小整帧 9 字节。
+
+字节流成帧：UART 与 BLE GATT 统一视为可靠有序字节流，按 `0xA5` + 版本/标志/长度解析，不依赖链路包边界。接收端遇到非法的版本、flags 或长度时，若当前字节本身是 `0xA5` 则把它当新的 sync 继续，否则回到找同步字节状态。CRC 错误、未知版本、非法 flags 的帧静默丢弃。
 
 ## 3. 值编码与参数编码
 
@@ -232,6 +235,8 @@
 | `KJ_TM_CONFIG_ENABLE_EVENT_ACK` | 1 | 处理事件无状态 ACK |
 | `KJ_TM_CONFIG_ENABLE_NOTIFY` | 1 | 设备主动通知 |
 | `KJ_TM_CONFIG_ENABLE_TIMEOUT` | 1 | `kj_tm_tick` 超时释放 |
+| `KJ_TM_CONFIG_FRAME_MAX_SIZE` | 128 | 单帧最大字节数（含 sync/头/CRC） |
+| `KJ_TM_CONFIG_FRAME_CONTENT_MAX` | 112 | 单帧 payload 最大字节数 |
 | `KJ_TM_CONFIG_PROP_VALUE_MAX` | 64 | 属性/参数值最大字节数（构建期断言 ≤64） |
 | `KJ_TM_CONFIG_MAX_ARGS` | 2 | 事件/方法参数最大个数（构建期断言 ≤2） |
 | `KJ_TM_CONFIG_ARGS_MAX_BYTES` | 96 | 参数编码总长上限 |

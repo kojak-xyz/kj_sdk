@@ -28,22 +28,25 @@ static uint8_t m_event_ack_calls;
 
 static kj_ret_t test_send(void *ctx, const uint8_t *data, uint16_t len)
 {
-    uint8_t payload_len;
+    uint16_t len_field;
+    uint16_t payload_len;
 
     (void)ctx;
     TEST_ASSERT_TRUE(len >= KJ_TM_FRAME_MIN_SIZE);
     TEST_ASSERT_EQUAL_HEX8(0xA5u, data[0]);
-    payload_len = (uint8_t)(data[1] - KJ_TM_FRAME_HEADER_SIZE);
+    TEST_ASSERT_EQUAL_HEX8(0x01u, data[1]);
+    len_field = (uint16_t)((uint16_t)data[3] | ((uint16_t)data[4] << 8));
+    payload_len = (uint16_t)(len_field - 2u);
     TEST_ASSERT_TRUE(payload_len <= KJ_TM_FRAME_CONTENT_MAX);
     TEST_ASSERT_EQUAL_UINT16((uint16_t)(KJ_TM_FRAME_MIN_SIZE + payload_len), len);
     TEST_ASSERT_TRUE(m_sent_count < (uint8_t)(sizeof(m_sent) / sizeof(m_sent[0])));
 
-    m_sent[m_sent_count].opcode = data[4];
-    m_sent[m_sent_count].tid = data[5];
+    m_sent[m_sent_count].opcode = data[5];
+    m_sent[m_sent_count].tid = data[6];
     m_sent[m_sent_count].payload_len = payload_len;
     if (payload_len > 0u)
     {
-        memcpy(m_sent[m_sent_count].payload, &data[6], payload_len);
+        memcpy(m_sent[m_sent_count].payload, &data[7], payload_len);
     }
     m_sent_count++;
     return KJ_OK;

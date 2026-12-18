@@ -655,3 +655,57 @@ bool kj_pt_wait_until_timeout(kj_pt_t *pt,
 
     return false;
 }
+
+char kj_pt_wait_thread(kj_pt_t *pt,
+                       kj_pt_t *child,
+                       kj_pt_thread_fn_t thread_fn,
+                       void *ctx)
+{
+    char status;
+
+    if ((pt == NULL) || (child == NULL) || (thread_fn == NULL) ||
+        (child == pt))
+    {
+        return KJ_PT_EXITED;
+    }
+
+    status = thread_fn(child, ctx);
+
+    /*
+     * 子协程删除自己时不等同于从运行链表摘除：它不在链表中，runner 的安全点
+     * 不会处理这个标记。这里按“调用结束”处理，并清掉标记以便子协程下次复用。
+     */
+    if (child->remove_requested != 0u)
+    {
+        child->remove_requested = 0u;
+        status = KJ_PT_EXITED;
+    }
+
+    /*
+     * 父协程不单独等待，清掉旧状态后把子协程的定时/让出状态镜像到父协程。
+     * 这样 next_timeout_ms()/can_sleep() 只需要看父协程条目就能得到正确的
+     * 休眠时间；子协程的定时等待不会因为不在运行链表中而被忽略。
+     */
+    pt->flags = (uint16_t)(pt->flags &
+                           (uint16_t)~(uint16_t)(KJ_PT_FLAG_WAITING |
+                                                 KJ_PT_FLAG_TIMED |
+                                                 KJ_PT_FLAG_YIELDED));
+
+    if (status == KJ_PT_EXITED)
+    {
+        return KJ_PT_EXITED;
+    }
+
+    if ((child->flags & KJ_PT_FLAG_TIMED) != 0u)
+    {
+        pt->deadline_ms = child->deadline_ms;
+        pt->flags = (uint16_t)(pt->flags | KJ_PT_FLAG_TIMED);
+    }
+
+    if (status == KJ_PT_YIELDED)
+    {
+        pt->flags = (uint16_t)(pt->flags | KJ_PT_FLAG_YIELDED);
+    }
+
+    return status;
+}

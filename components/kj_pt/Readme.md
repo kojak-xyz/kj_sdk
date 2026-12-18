@@ -10,6 +10,8 @@
 - 每个协程保存一个 32 位续体和少量等待状态；挂起/恢复不涉及上下文切换。
 - 支持按毫秒等待、等待条件、带超时等待条件，以及主动让出一轮（`KJ_PT_YIELD`）
   和显式挂起/恢复（`KJ_PT_SUSPEND`/`KJ_PT_RESUME`）。
+- 支持在一个协程中同步调用另一个协程（`KJ_PT_WAIT_THREAD`），把可复用的
+  子流程写成独立协程，由父协程等待其结束。
 - 协程条目存储区、runner 和毫秒时间源都由调用方提供，组件不做任何内存分配。
 - 时间判断基于毫秒计数和绝对到期时刻，不要求固定周期 tick，天然支持 tickless：
   调用方可用 `kj_pt_runner_next_timeout_ms()` 得到本次最长休眠时间。
@@ -111,6 +113,35 @@ static char worker_thread(kj_pt_t *pt, void *ctx)
 (void)KJ_PT_RESUME(worker_pt);
 ```
 
+在协程中调用协程：
+
+```c
+/* 子协程，可以像顶层协程一样等待、让出或挂起。 */
+static char handshake_thread(kj_pt_t *pt, void *ctx)
+{
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    send_request();
+    KJ_PT_SLEEP_MS(pt, 100u);
+    KJ_PT_WAIT_UNTIL(pt, m_response_ready);
+    KJ_PT_END(pt);
+}
+
+static char main_thread(kj_pt_t *pt, void *ctx)
+{
+    /* 子协程的续体要跨 process 保留，必须使用 static 存储或放进 ctx。 */
+    static kj_pt_t child;
+
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    KJ_PT_WAIT_THREAD(pt, &child, handshake_thread, NULL); /* 等待子协程结束 */
+    /* 子协程结束后从这里继续；定时等待由父协程代为计入休眠时间。 */
+    KJ_PT_END(pt);
+}
+```
+
 调度接口：
 
 | 接口 | 说明 |
@@ -157,6 +188,15 @@ static char worker_thread(kj_pt_t *pt, void *ctx)
 | `KJ_PT_YIELD(pt)` | 主动让出 CPU；只让出一次，下一次 process 从宏后面继续，不需要 resume |
 | `KJ_PT_SUSPEND(pt)` | 显式挂起当前协程；直到 `KJ_PT_RESUME(pt)` 或 `kj_pt_runner_resume()` |
 | `KJ_PT_RESUME(pt)` | 恢复指定协程，等价于 `kj_pt_resume(pt)`；返回 `kj_ret_t` |
+| `KJ_PT_WAIT_THREAD(pt, child, fn, ctx)` | 在当前协程中同步调用子协程 `child`/`fn`，直到它执行到 `KJ_PT_END` 或删除自己；子协程的定时/让出状态镜像到父协程 |
+
+`KJ_PT_WAIT_THREAD` 的 `child` 必须是调用方提供的、与 `pt` 不同的
+`kj_pt_t`，并且使用 `static` 存储或放进 `ctx`（普通局部变量跨 process 会
+丢失）。不要在多个协程中同时使用同一个 `child`，否则各自的续体会互相覆盖。子协程不占用 runner 的协程条目，也不在运行链表中，因此不计入
+`thread_mem` 容量；但它运行期间仍占用父协程所在任务的栈。子协程的定时等待
+和让出状态由父协程代为镜像，`next_timeout_ms()`/`can_sleep()` 无需特殊处理。
+子协程被 `KJ_PT_SUSPEND` 挂起时，用 `kj_pt_runner_resume(runner, child)`
+恢复；子协程调用 `kj_pt_remove(child)` 等价于调用结束，父协程会继续执行。
 
 命名统一使用组件名作为前缀：类型 `kj_pt_t`/`kj_pt_runner_t`，函数 `kj_pt_*`。
 
@@ -331,8 +371,11 @@ retention：
 - 协程函数内不能使用 `switch` 语句（protothread 用 switch 实现局部续体），
   也不能使用 `goto` 跳过等待点；请改用 `if/else`。
 - 每个等待/让出/挂起宏（`KJ_PT_WAIT_UNTIL`、`KJ_PT_SLEEP_MS`、
-  `KJ_PT_WAIT_UNTIL_TIMEOUT`、`KJ_PT_YIELD`、`KJ_PT_SUSPEND`）必须独占一行；
-  同一行出现两个这类宏会导致续体行号冲突。
+  `KJ_PT_WAIT_UNTIL_TIMEOUT`、`KJ_PT_YIELD`、`KJ_PT_SUSPEND`、
+  `KJ_PT_WAIT_THREAD`）必须独占一行；同一行出现两个这类宏会导致续体行号
+  冲突。
+- 子协程与父协程共用 runner 和调用栈：子协程不让出时会阻塞整个 runner；
+  嵌套层级只受调用栈深度限制。子协程函数同样不能使用 `switch` 语句。
 - `KJ_PT_YIELD` 和 `KJ_PT_SUSPEND` 是语句，不产生值。需要把结果带出协程时，
   请在宏之前写入 `ctx` 或 `static` 变量。
 - `KJ_PT_YIELD` 只让出一次，下一次 process 自动继续；`KJ_PT_SUSPEND` 不会
@@ -413,26 +456,29 @@ python test_util/kjtest.py run -c kj_pt --report-dir component
 ```
 
 - 测试报告：`test_report.md`、`test_report.xml`（随组件提交）。
-- 共 4 个测试可执行文件、52 个 Unity 用例：
-  - `test/test_pt.c`（30 项）：裸机版调度语义。毫秒等待与 tickless 超时、
+- 共 4 个测试可执行文件、59 个 Unity 用例：
+  - `test/test_pt.c`（36 项）：裸机版调度语义。毫秒等待与 tickless 超时、
     条件等待、带超时等待（到期、条件优先、条件已成立、零超时、`NULL` 结果）、
     删除当前/其它协程、协程内添加协程、process 重入拒绝、END 后重启、同一
     函数多实例、add 后立即 remove、add 队列深度、内存池耗尽、非法参数、
     错误 runner 删除、重复删除与删除后 resume 的错误码、多个定时等待取最小值、
     `uint32_t` 时间回绕；主动让出（下一次 process 继续、多次让出、让出时
     不休眠）、显式挂起/恢复（process 跳过、协程内恢复、挂起后删除、错误
-    runner 恢复）、`can_sleep` 状态、65535 以上行号的续体（`#line 70000`）。
+    runner 恢复）、`can_sleep` 状态、65535 以上行号的续体（`#line 70000`）；
+    协程内调用协程（子协程定时等待镜像到父协程、子协程让出使父协程不休眠、
+    子协程条件等待、循环中重复调用、子协程删除自己、嵌套调用的逐层超时镜像）。
   - `test/test_pt_time.c`（4 项）：零延时不让出、deadline 只记录一次、
     tick 上下文传递、条件等待不影响 tickless 超时计算。
   - `test/test_pt_lock.c`（6 项）：裸机锁注入。init 不加锁、process 执行协程
     期间不持锁（协程内 add/remove 不产生嵌套）、两个 runner 使用各自的
     `lock_ctx`、低功耗钩子与 wake 标志、resume 正常加解锁、协程内 resume
     不产生锁嵌套。
-  - `test/test_pt_freertos.c`（12 项）：FreeRTOS 版。静态互斥量/二值信号量/
+  - `test/test_pt_freertos.c`（13 项）：FreeRTOS 版。静态互斥量/二值信号量/
     静态队列创建、非法初始化不创建对象、add/remove 唤醒、等待超时映射
     （0、毫秒、`KJ_PT_NO_TIMEOUT`）、协程内 add 不触发互斥量重入、删除当前
     协程、process 重入拒绝、add 队列满、入队前删除；yield 使超时为 0、
-    跨任务挂起/恢复及 wake 信号量、协程内 resume 不触发互斥量重入。
+    跨任务挂起/恢复及 wake 信号量、协程内 resume 不触发互斥量重入；协程内
+    调用协程不触发互斥量重入且定时等待镜像正确。
 
 FreeRTOS 桩只验证适配层调用、参数映射和锁的使用范围，不验证真实 FreeRTOS
 的调度、阻塞和优先级继承行为；这部分需要在目标工程中验证。
@@ -494,6 +540,25 @@ tick 开销；等待期间 runner 通过 FreeRTOS 信号量或裸机低功耗钩
   读-改-写，会与协程更新 `WAITING`/`TIMED` 的操作竞争并丢失状态；独立字节
   的写入是原子的，交叉时序只影响挂起本身。
 
+### 协程内调用协程
+
+`KJ_PT_WAIT_THREAD` 把子协程的等待点当作父协程自己的等待点：
+
+1. 宏内先复位子协程，再执行 `KJ_PT_LC_SET`。续体行号位于复位语句之后，
+   因此父协程下次从本行恢复时不会复位子协程，而是从子协程上次的等待点
+   继续。
+2. 父协程调用子协程函数一次。子协程返回 `KJ_PT_EXITED` 时父协程继续；
+   否则父协程把子协程的返回值原样返回给 runner。
+3. 返回前，父协程清除自己的等待状态，再把子协程的 `TIMED`/`YIELDED`
+   状态和到期时刻镜像到自己的 `flags`/`deadline_ms`。`next_timeout_ms()`
+   和 `can_sleep()` 只遍历运行链表，因此必须由父协程代为反映子协程的
+   定时需求，否则 runner 会漏掉子协程的睡醒时刻。
+4. 嵌套调用时每一层都执行同样的镜像，最内层子协程的定时等待会逐层传递到
+   顶层协程。
+
+子协程不在运行链表中，因此 `remove` 的标记不会被安全点处理；调用结束
+（子协程执行 `kj_pt_remove(child)`）由镜像函数识别并清除，按正常返回处理。
+
 ## 编译器支持
 
 组件要求 C99 或更新标准，不使用 GNU 扩展（包括 `__typeof__`、语句表达式等）。
@@ -516,3 +581,4 @@ C 标准行为，与编译器无关。FreeRTOS 版还需要对应 FreeRTOS 版�
 | 0.2.0 | 2026-11-03 | 新增 `KJ_PT_YIELD`（让出一次，下一轮继续）和 `KJ_PT_SUSPEND`/`KJ_PT_RESUME`（显式挂起/恢复，可跨任务）；新增 `kj_pt_runner_can_sleep()` 查询当前是否允许系统休眠；`next_timeout_ms()` 在存在 yielded 协程时返回 0；挂起不阻止休眠 |
 | 0.2.1 | 2026-11-03 | 续体 `lc` 由 16 位改为 32 位，避免行号超过 65535 时静默截断；重排 `kj_pt_t` 字段以保持 32 位平台上 16 字节大小；新增 `#line 70000` 回归测试 |
 | 0.3.0 | 2026-11-04 | 调度类接口的返回值统一改用 `kj_common` 的 `kj_ret_t`：init/add/remove/resume/process 返回具体错误码；`kj_pt_runner_add()` 改为通过 `pt_out` 输出句柄；`process()` 通过 `non_empty` 输出链表状态；`can_sleep()`/`next_timeout_ms()` 保持只读查询语义 |
+| 0.4.0 | 2026-12-04 | 新增 `KJ_PT_WAIT_THREAD` 和 `kj_pt_wait_thread()`：在一个协程中同步调用另一个协程直到其结束；子协程的定时/让出状态镜像到父协程，支持嵌套调用；子协程删除自己等价于调用结束 |

@@ -1001,6 +1001,291 @@ static void test_can_sleep_reflects_runner_state(void)
 
 static void test_lc_above_65535(void);
 
+/* ------------------------------------------------------------------------- */
+/* 协程内调用协程（KJ_PT_WAIT_THREAD）                                       */
+/* ------------------------------------------------------------------------- */
+
+static kj_pt_t m_child_pt;
+static int m_wt_parent_steps;
+static int m_wt_child_steps;
+
+static char wt_sleep_child(kj_pt_t *pt, void *ctx)
+{
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    m_wt_child_steps = 1;
+    KJ_PT_SLEEP_MS(pt, 100u);
+    m_wt_child_steps = 2;
+    KJ_PT_END(pt);
+}
+
+static char wt_sleep_parent(kj_pt_t *pt, void *ctx)
+{
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    m_wt_parent_steps = 1;
+    KJ_PT_WAIT_THREAD(pt, &m_child_pt, wt_sleep_child, NULL);
+    m_wt_parent_steps = 2;
+    KJ_PT_END(pt);
+}
+
+static void test_wait_thread_sleep_mirrors_timeout(void)
+{
+    m_wt_parent_steps = 0;
+    m_wt_child_steps = 0;
+
+    TEST_ASSERT_NOT_NULL(add_ok(&m_runner, wt_sleep_parent, NULL));
+
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_EQUAL_INT(1, m_wt_parent_steps);
+    TEST_ASSERT_EQUAL_INT(1, m_wt_child_steps);
+    /* 子协程不在运行链表中，父协程必须代为反映它的定时等待。 */
+    TEST_ASSERT_EQUAL_UINT32(100u, kj_pt_runner_next_timeout_ms(&m_runner));
+
+    m_now_ms = 99u;
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_EQUAL_INT(1, m_wt_parent_steps);
+    TEST_ASSERT_EQUAL_INT(1, m_wt_child_steps);
+    TEST_ASSERT_EQUAL_UINT32(1u, kj_pt_runner_next_timeout_ms(&m_runner));
+
+    m_now_ms = 100u;
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_EQUAL_INT(2, m_wt_parent_steps);
+    TEST_ASSERT_EQUAL_INT(2, m_wt_child_steps);
+    TEST_ASSERT_EQUAL_UINT32(KJ_PT_NO_TIMEOUT, kj_pt_runner_next_timeout_ms(&m_runner));
+}
+
+static char wt_yield_child(kj_pt_t *pt, void *ctx)
+{
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    m_wt_child_steps = 1;
+    KJ_PT_YIELD(pt);
+    m_wt_child_steps = 2;
+    KJ_PT_END(pt);
+}
+
+static char wt_yield_parent(kj_pt_t *pt, void *ctx)
+{
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    m_wt_parent_steps = 1;
+    KJ_PT_WAIT_THREAD(pt, &m_child_pt, wt_yield_child, NULL);
+    m_wt_parent_steps = 2;
+    KJ_PT_END(pt);
+}
+
+static void test_wait_thread_yield_prevents_sleep(void)
+{
+    m_wt_parent_steps = 0;
+    m_wt_child_steps = 0;
+
+    TEST_ASSERT_NOT_NULL(add_ok(&m_runner, wt_yield_parent, NULL));
+
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_EQUAL_INT(1, m_wt_parent_steps);
+    TEST_ASSERT_EQUAL_INT(1, m_wt_child_steps);
+    /* 子协程让出时，父协程也要立即再次调度。 */
+    TEST_ASSERT_EQUAL_UINT32(0u, kj_pt_runner_next_timeout_ms(&m_runner));
+    TEST_ASSERT_FALSE(kj_pt_runner_can_sleep(&m_runner));
+
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_EQUAL_INT(2, m_wt_parent_steps);
+    TEST_ASSERT_EQUAL_INT(2, m_wt_child_steps);
+    TEST_ASSERT_TRUE(kj_pt_runner_can_sleep(&m_runner));
+}
+
+static bool m_wt_cond;
+static char wt_cond_child(kj_pt_t *pt, void *ctx)
+{
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    m_wt_child_steps = 1;
+    KJ_PT_WAIT_UNTIL(pt, m_wt_cond);
+    m_wt_child_steps = 2;
+    KJ_PT_END(pt);
+}
+
+static char wt_cond_parent(kj_pt_t *pt, void *ctx)
+{
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    m_wt_parent_steps = 1;
+    KJ_PT_WAIT_THREAD(pt, &m_child_pt, wt_cond_child, NULL);
+    m_wt_parent_steps = 2;
+    KJ_PT_END(pt);
+}
+
+static void test_wait_thread_condition(void)
+{
+    m_wt_parent_steps = 0;
+    m_wt_child_steps = 0;
+    m_wt_cond = false;
+
+    TEST_ASSERT_NOT_NULL(add_ok(&m_runner, wt_cond_parent, NULL));
+
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_EQUAL_INT(1, m_wt_parent_steps);
+    TEST_ASSERT_EQUAL_INT(1, m_wt_child_steps);
+    /* 条件等待不产生定时需求，与顶层协程一致。 */
+    TEST_ASSERT_EQUAL_UINT32(KJ_PT_NO_TIMEOUT, kj_pt_runner_next_timeout_ms(&m_runner));
+
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_EQUAL_INT(1, m_wt_parent_steps);
+    TEST_ASSERT_EQUAL_INT(1, m_wt_child_steps);
+
+    m_wt_cond = true;
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_EQUAL_INT(2, m_wt_parent_steps);
+    TEST_ASSERT_EQUAL_INT(2, m_wt_child_steps);
+}
+
+static int m_wt_loops;
+
+static char wt_restart_child(kj_pt_t *pt, void *ctx)
+{
+    int *calls = (int *)ctx;
+
+    KJ_PT_BEGIN(pt);
+    (*calls)++;
+    KJ_PT_END(pt);
+}
+
+static char wt_restart_parent(kj_pt_t *pt, void *ctx)
+{
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    for (;;)
+    {
+        KJ_PT_WAIT_THREAD(pt, &m_child_pt, wt_restart_child, &m_wt_loops);
+        KJ_PT_SLEEP_MS(pt, 1u);
+    }
+    KJ_PT_END(pt);
+}
+
+static void test_wait_thread_restarts_each_call(void)
+{
+    m_wt_loops = 0;
+
+    TEST_ASSERT_NOT_NULL(add_ok(&m_runner, wt_restart_parent, NULL));
+
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_EQUAL_INT(1, m_wt_loops);
+
+    m_now_ms = 1u;
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_EQUAL_INT(2, m_wt_loops);
+
+    m_now_ms = 2u;
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_EQUAL_INT(3, m_wt_loops);
+}
+
+static int m_wt_removed_after;
+
+static char wt_remove_child(kj_pt_t *pt, void *ctx)
+{
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    m_wt_child_steps = 1;
+    (void)kj_pt_remove(pt);
+    KJ_PT_WAIT_UNTIL(pt, false);
+    m_wt_child_steps = 2;
+    KJ_PT_END(pt);
+}
+
+static char wt_remove_parent(kj_pt_t *pt, void *ctx)
+{
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    KJ_PT_WAIT_THREAD(pt, &m_child_pt, wt_remove_child, NULL);
+    m_wt_removed_after = 1;
+    m_wt_parent_steps = 2;
+    KJ_PT_END(pt);
+}
+
+static void test_wait_thread_child_removes_self(void)
+{
+    m_wt_parent_steps = 0;
+    m_wt_child_steps = 0;
+    m_wt_removed_after = 0;
+
+    TEST_ASSERT_NOT_NULL(add_ok(&m_runner, wt_remove_parent, NULL));
+
+    /* 子协程删除自己等价于调用结束，父协程在同一次 process 内继续。 */
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_EQUAL_INT(1, m_wt_child_steps);
+    TEST_ASSERT_EQUAL_INT(1, m_wt_removed_after);
+    TEST_ASSERT_EQUAL_INT(2, m_wt_parent_steps);
+}
+
+static kj_pt_t m_grand_child_pt;
+static int m_wt_grand_steps;
+
+static char wt_grand_child(kj_pt_t *pt, void *ctx)
+{
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    m_wt_grand_steps = 1;
+    KJ_PT_SLEEP_MS(pt, 50u);
+    m_wt_grand_steps = 2;
+    KJ_PT_END(pt);
+}
+
+static char wt_nested_child(kj_pt_t *pt, void *ctx)
+{
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    m_wt_child_steps = 1;
+    KJ_PT_WAIT_THREAD(pt, &m_grand_child_pt, wt_grand_child, NULL);
+    m_wt_child_steps = 2;
+    KJ_PT_END(pt);
+}
+
+static char wt_nested_parent(kj_pt_t *pt, void *ctx)
+{
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    KJ_PT_WAIT_THREAD(pt, &m_child_pt, wt_nested_child, NULL);
+    m_wt_parent_steps = 2;
+    KJ_PT_END(pt);
+}
+
+static void test_wait_thread_nested_mirrors_timeout(void)
+{
+    m_wt_parent_steps = 0;
+    m_wt_child_steps = 0;
+    m_wt_grand_steps = 0;
+
+    TEST_ASSERT_NOT_NULL(add_ok(&m_runner, wt_nested_parent, NULL));
+
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_EQUAL_INT(1, m_wt_child_steps);
+    TEST_ASSERT_EQUAL_INT(1, m_wt_grand_steps);
+    TEST_ASSERT_EQUAL_INT(0, m_wt_parent_steps);
+    /* 孙协程的定时等待应逐层镜像到最顶层父协程。 */
+    TEST_ASSERT_EQUAL_UINT32(50u, kj_pt_runner_next_timeout_ms(&m_runner));
+
+    m_now_ms = 50u;
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_EQUAL_INT(2, m_wt_grand_steps);
+    TEST_ASSERT_EQUAL_INT(2, m_wt_child_steps);
+    TEST_ASSERT_EQUAL_INT(2, m_wt_parent_steps);
+    TEST_ASSERT_EQUAL_UINT32(KJ_PT_NO_TIMEOUT, kj_pt_runner_next_timeout_ms(&m_runner));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -1033,6 +1318,12 @@ int main(void)
     RUN_TEST(test_resume_after_remove_is_rejected);
     RUN_TEST(test_resume_from_wrong_runner);
     RUN_TEST(test_can_sleep_reflects_runner_state);
+    RUN_TEST(test_wait_thread_sleep_mirrors_timeout);
+    RUN_TEST(test_wait_thread_yield_prevents_sleep);
+    RUN_TEST(test_wait_thread_condition);
+    RUN_TEST(test_wait_thread_restarts_each_call);
+    RUN_TEST(test_wait_thread_child_removes_self);
+    RUN_TEST(test_wait_thread_nested_mirrors_timeout);
     RUN_TEST(test_lc_above_65535);
     return UNITY_END();
 }

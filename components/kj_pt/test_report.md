@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Generated | 2026-11-04 11:59:30 |
+| Generated | 2026-12-04 11:45:44 |
 | CMake | cmake version 4.5.0-rc2 |
 | Components | kj_pt |
 | Build directory | C:\kojak_misc\document\kj_sdk\test_util\build |
@@ -12,13 +12,13 @@
 
 | Tests | Passed | Failed | Skipped | Duration (s) |
 | --- | --- | --- | --- | --- |
-| 4 | 4 | 0 | 0 | 0.064 |
+| 4 | 4 | 0 | 0 | 0.437 |
 
 ## Components
 
 | Component | Tests | Passed | Failed | Skipped | Duration (s) |
 | --- | --- | --- | --- | --- | --- |
-| kj_pt | 4 | 4 | 0 | 0 | 0.064 |
+| kj_pt | 4 | 4 | 0 | 0 | 0.437 |
 
 ## Details
 
@@ -26,7 +26,7 @@
 
 | Test | Result | Duration (s) |
 | --- | --- | --- |
-| kj_pt/test_pt | PASS | 0.023 |
-| kj_pt/test_pt_time | PASS | 0.017 |
-| kj_pt/test_pt_lock | PASS | 0.014 |
-| kj_pt/test_pt_freertos | PASS | 0.010 |
+| kj_pt/test_pt | PASS | 0.184 |
+| kj_pt/test_pt_time | PASS | 0.115 |
+| kj_pt/test_pt_lock | PASS | 0.084 |
+| kj_pt/test_pt_freertos | PASS | 0.054 |

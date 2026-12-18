@@ -42,6 +42,10 @@ extern "C"
  * KJ_PT_SUSPEND 挂起自己。协程函数每次被调用时从上次停下的位置继续执行，
  * 因此不需要为每个协程分配独立的栈。
  *
+ * KJ_PT_WAIT_THREAD 允许在一个协程中同步调用另一个协程（子协程），直到子
+ * 协程结束；子协程的等待、让出、挂起语义与顶层协程一致，其定时等待会镜像
+ * 到父协程，不影响 tickless 休眠计算。
+ *
  * 实现通过配置头选择：
  * - KJ_PT_CONFIG_USE_FREERTOS == 0：裸机版。
  * - KJ_PT_CONFIG_USE_FREERTOS == 1：FreeRTOS 版，调度操作用实例内部的静态
@@ -103,8 +107,9 @@ extern "C"
  * - 协程函数内不能使用 switch 语句（protothread 用 switch 实现局部续体），
  *   请改用 if/else。
  * - 每个等待/让出/挂起宏（KJ_PT_SLEEP_MS、KJ_PT_WAIT_UNTIL、
- *   KJ_PT_WAIT_UNTIL_TIMEOUT、KJ_PT_YIELD、KJ_PT_SUSPEND）必须独占一行；
- *   同一行出现两个这类宏会导致续体行号冲突。
+ *   KJ_PT_WAIT_UNTIL_TIMEOUT、KJ_PT_YIELD、KJ_PT_SUSPEND、
+ *   KJ_PT_WAIT_THREAD）必须独占一行；同一行出现两个这类宏会导致续体行号
+ *   冲突。
  * - 需要跨等待点保留的局部变量必须声明为 static；普通局部变量在函数返回后
  *   会丢失。只在一个等待点之前使用、不跨越等待点的局部变量可以正常使用。
  * - 协程函数必须通过 KJ_PT_END 结束；到达 END 后续体和等待状态复位，下一次
@@ -400,7 +405,7 @@ void kj_pt_runner_wait(kj_pt_runner_t *runner, uint32_t timeout_ms);
 void kj_pt_runner_wake(kj_pt_runner_t *runner);
 
 /*
- * 以下两个函数由等待宏调用，不应直接使用。
+ * 以下函数由等待宏调用，不应直接使用。
  * 它们只在协程执行期间（即 process 内部）调用，不需要额外加锁。
  */
 bool kj_pt_wait_ms(kj_pt_t *pt, uint32_t ms);
@@ -408,6 +413,26 @@ bool kj_pt_wait_until_timeout(kj_pt_t *pt,
                               bool condition,
                               uint32_t timeout_ms,
                               bool *timed_out);
+
+/*
+ * 执行子协程一次，由 KJ_PT_WAIT_THREAD 宏调用，不应直接使用。
+ *
+ * 返回子协程本次的返回值：
+ * - KJ_PT_EXITED：子协程已经结束（执行到 KJ_PT_END 或删除自己），父协程
+ *   可以继续执行。
+ * - KJ_PT_WAITING/KJ_PT_YIELDED/KJ_PT_SUSPENDED：子协程仍在等待，父协程
+ *   应把该值返回给 runner。
+ *
+ * 函数会清除父协程原有的等待/让出状态，并把子协程的定时等待和让出状态
+ * 镜像到父协程，使 kj_pt_runner_next_timeout_ms()/can_sleep() 能正确安排
+ * 休眠。
+ *
+ * pt、child、thread_fn 均不能为 NULL，且 child 必须与 pt 不同。
+ */
+char kj_pt_wait_thread(kj_pt_t *pt,
+                       kj_pt_t *child,
+                       kj_pt_thread_fn_t thread_fn,
+                       void *ctx);
 
 /*
  * 局部续体实现。
@@ -531,6 +556,52 @@ bool kj_pt_wait_until_timeout(kj_pt_t *pt,
         if (!kj_pt_wait_until_timeout((pt), (condition), (timeout_ms), (timed_out))) \
         { \
             return KJ_PT_WAITING; \
+        } \
+    } while (0)
+
+/*
+ * 在当前协程中同步调用另一个协程，直到它执行到 KJ_PT_END 或删除自己。
+ *
+ * child:     子协程实例，由调用方提供，必须与 pt 不同。子协程的续体要跨
+ *            process 保留，因此必须使用 static 存储或放进 ctx，不能是
+ *            普通栈变量。不要在多个协程中同时使用同一个 child，否则各自的
+ *            续体会互相覆盖。
+ * thread_fn: 子协程函数，签名与顶层协程相同。
+ * ctx:       传给 thread_fn 的上下文。
+ *
+ * 子协程内部的等待/让出/挂起语义与顶层协程一致：子协程等待时父协程也从
+ * 这里返回，下一次 process 从宏后面继续并再次进入子协程。子协程的定时等待
+ * 和让出状态会镜像到父协程，next_timeout_ms()/can_sleep() 因此能正确安排
+ * 休眠，调用方不需要额外处理。
+ *
+ * 子协程不占用 runner 的协程条目，也不在运行链表中，因此不计入 thread_mem
+ * 的容量；但它的调用帧仍占用父协程所在任务的栈。子协程被 KJ_PT_SUSPEND
+ * 挂起时不会阻止父协程被调度，可用 kj_pt_runner_resume(runner, child) 恢复；
+ * 子协程删除自己（kj_pt_remove(child)）等价于调用结束。
+ *
+ * 宏在第一次进入时复位 child，之后同一行的再次进入从子协程上次的等待点
+ * 继续。子协程结束后，父协程从宏后面继续；在下一轮循环中再次调用本宏会
+ * 重新启动子协程。
+ *
+ * 子协程函数内同样不能使用 switch 语句，且每个等待宏必须独占一行。
+ */
+#define KJ_PT_WAIT_THREAD(pt, child, thread_fn, ctx) \
+    do \
+    { \
+        (child)->lc = 0u; \
+        (child)->flags = 0u; \
+        (child)->deadline_ms = 0u; \
+        (child)->remove_requested = 0u; \
+        (child)->suspended = 0u; \
+        (child)->runner = (pt)->runner; \
+        KJ_PT_LC_SET((pt)->lc); \
+        { \
+            char kj_pt_child_status = \
+                kj_pt_wait_thread((pt), (child), (thread_fn), (ctx)); \
+            if (kj_pt_child_status != KJ_PT_EXITED) \
+            { \
+                return kj_pt_child_status; \
+            } \
         } \
     } while (0)
 

@@ -433,6 +433,56 @@ static void test_resume_inside_coroutine_without_lock_reentry(void)
     TEST_ASSERT_EQUAL_INT(2, m_fr_suspend_steps);
 }
 
+static kj_pt_t m_fr_child_pt;
+static int m_fr_child_steps;
+static int m_fr_parent_steps;
+
+static char fr_nested_child(kj_pt_t *pt, void *ctx)
+{
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    m_fr_child_steps = 1;
+    KJ_PT_SLEEP_MS(pt, 30u);
+    m_fr_child_steps = 2;
+    KJ_PT_END(pt);
+}
+
+static char fr_nested_parent(kj_pt_t *pt, void *ctx)
+{
+    (void)ctx;
+
+    KJ_PT_BEGIN(pt);
+    m_fr_parent_steps = 1;
+    KJ_PT_WAIT_THREAD(pt, &m_fr_child_pt, fr_nested_child, NULL);
+    m_fr_parent_steps = 2;
+    KJ_PT_END(pt);
+}
+
+static void test_nested_thread_without_lock_reentry(void)
+{
+    fake_sema_reset();
+    m_fr_child_steps = 0;
+    m_fr_parent_steps = 0;
+
+    TEST_ASSERT_NOT_NULL(add_ok(&m_runner, fr_nested_parent, NULL));
+
+    /* 子协程在 process 内执行，而 process 不持有 runner 互斥量。 */
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_EQUAL_INT(1, m_fr_parent_steps);
+    TEST_ASSERT_EQUAL_INT(1, m_fr_child_steps);
+    TEST_ASSERT_EQUAL_INT(0, fake_sema_reentered);
+    TEST_ASSERT_EQUAL_INT(0, m_runner.lock_control.depth);
+    TEST_ASSERT_EQUAL_UINT32(30u, kj_pt_runner_next_timeout_ms(&m_runner));
+
+    m_now_ms = 30u;
+    TEST_ASSERT_TRUE(process_ok(&m_runner));
+    TEST_ASSERT_EQUAL_INT(2, m_fr_child_steps);
+    TEST_ASSERT_EQUAL_INT(2, m_fr_parent_steps);
+    TEST_ASSERT_EQUAL_INT(0, fake_sema_reentered);
+    TEST_ASSERT_EQUAL_INT(0, m_runner.lock_control.depth);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -448,5 +498,6 @@ int main(void)
     RUN_TEST(test_yield_sets_timeout_zero);
     RUN_TEST(test_suspend_and_resume_from_other_task);
     RUN_TEST(test_resume_inside_coroutine_without_lock_reentry);
+    RUN_TEST(test_nested_thread_without_lock_reentry);
     return UNITY_END();
 }

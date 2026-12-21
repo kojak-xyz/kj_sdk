@@ -52,6 +52,8 @@ static kj_ret_t test_send(void *ctx, const uint8_t *data, uint16_t len)
         memcpy(m_sent[m_sent_count].payload, &data[7], payload_len);
     }
     m_sent_count++;
+    /* 同步传输：物理发送完成，通知组件 */
+    kj_tm_tx_done(&m_tm, KJ_OK);
     return KJ_OK;
 }
 

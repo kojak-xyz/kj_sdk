@@ -86,12 +86,18 @@ static kj_tm_t g_tm;
 static kj_ret_t board_send(void *ctx, const uint8_t *data, uint16_t len)
 {
     (void)ctx;
-    return uart_write_bytes(data, len) == len ? KJ_OK : KJ_ERR_INTERNAL;
+    if (uart_write_bytes(data, len) != len)
+    {
+        return KJ_ERR_INTERNAL;
+    }
+    /* 同步阻塞传输：回调内发送完成后通知组件 */
+    kj_tm_tx_done(&g_tm, KJ_OK);
+    return KJ_OK;
 }
 
 void app_init(void)
 {
-    kj_tm_cfg_t cfg;
+    kj_tm_cfg_t cfg = {0};
     cfg.send = board_send;
     cfg.send_ctx = NULL;
     cfg.services = g_services;
@@ -101,7 +107,28 @@ void app_init(void)
 
 void on_uart_rx(const uint8_t *data, uint16_t len)
 {
+    /* 同步 UART：整段喂入 */
     (void)kj_tm_feed_bytes(&g_tm, data, len);
+}
+
+/* 异步 BLE 示例：send 回调保存指针分片发送并返回 KJ_OK，不发 tx_done；
+ * 收到最后一个 TX_DONE 后调用 kj_tm_tx_done()；仅当 TX 空闲时从 FIFO 喂入 */
+void on_ble_rx_poll(const uint8_t *fifo_data, uint16_t len)
+{
+    uint16_t consumed = 0u;
+    if (!kj_tm_tx_busy(&g_tm))
+    {
+        if (kj_tm_feed_stream(&g_tm, fifo_data, len, &consumed) == KJ_OK)
+        {
+            /* consumed < len 时剩余字节留在 FIFO，等 kj_tm_tx_done 后再喂 */
+        }
+    }
+}
+
+/* BLE 最后一个分片 TX_DONE 后调用；中止/断连时可传错误码或直接 link_reset */
+void on_ble_tx_complete(kj_ret_t result)
+{
+    kj_tm_tx_done(&g_tm, result);
 }
 
 void on_main_loop_tick(uint32_t now_ms)
@@ -110,8 +137,10 @@ void on_main_loop_tick(uint32_t now_ms)
 }
 ```
 
-- `kj_tm_feed_bytes()` 接受任意长度的字节流片段，内部增量成帧
-- `kj_tm_tick()` 负责挂起上下文/通道无活动超时清理
+- 所有传输层统一使用异步 TX 契约：`send` 返回 `KJ_OK` 进入在途；同步传输在 `send` 回调内调用 `kj_tm_tx_done()` 表示立即完成，异步传输在物理发送完成后调用
+- `kj_tm_feed_bytes()` 为“整段必须消费完”的兼容包装；异步 TX 下推荐 `kj_tm_feed_stream()`（带已消费字节数，TX 忙时停止消费）
+- `kj_tm_tick()` 负责挂起上下文/通道无活动超时清理与重放 TTL 使用的时间基准
+- `kj_tm_rx_reset()` 只复位帧解析器（供接收空闲超时使用）；`kj_tm_link_reset()` 复位解析器、清 TX 在途状态、清重放缓存、失效挂起并中止通道
 - 传输层断开或重连时调用 `kj_tm_link_reset()`；请求方重连后发送 `RESET_REQ`
 
 ### 业务读写属性
@@ -137,8 +166,9 @@ kj_tm_resp_action(pending, KJ_TM_STATUS_OK, out_args, out_count);
 ```
 
 - 同一时刻最多一个挂起上下文
-- 超时由 `kj_tm_tick()` 触发并自动回 `TIMEOUT` 响应
+- 超时由 `kj_tm_tick()` 触发并自动回 `TIMEOUT` 响应；TX 在途时延后到下次 tick
 - 重复使用/过期句柄返回 `KJ_ERR_INVALID_STATE`
+- `tx_busy == true` 时 `kj_tm_resp_*` 返回 `KJ_ERR_BUSY` 且不消耗句柄；`send` 失败时挂起保持有效并返回错误，调用方可重试
 - 响应 API 只能在主循环/任务上下文调用，不能在中断中调用
 
 ### 事件上报与通道
@@ -152,18 +182,30 @@ kj_tm_prop_notify(&g_tm, &prop_power);
 `KJ_TM_CHANNEL_DEFINE(...)` 声明方向、校验算法、最大长度和业务回调，详见
 [docs/protocol.md](docs/protocol.md)。
 
+## 异步 TX 与重复请求重放
+
+- 统一异步 TX 契约：`send` 返回 `KJ_OK` 即进入 `tx_busy`，直到 `kj_tm_tx_done()` 前不覆盖
+  帧缓冲；同步阻塞传输在 `send` 回调内物理发送完成后调用 `kj_tm_tx_done()`（组件识别为立即完成），
+  异步传输（BLE 等）在最后一个分片 `TX_DONE` 后调用；输入用 `kj_tm_feed_stream()` 按消费字节数推进
+- 同 tid 重复请求重放默认开启：收到相同 `tid + opcode + payload`（含 payload CRC16）且 TTL 内时，
+  直接重放上次应答整帧，不再调用业务 hook；缓存随新请求/LINK_RESET/RESET_REQ 清空，超长应答不缓存。
+  配置项见 `KJ_TM_CONFIG_ENABLE_DUP_REPLAY`、`KJ_TM_CONFIG_DUP_REPLAY_MAX`、`KJ_TM_CONFIG_DUP_REPLAY_TIMEOUT_MS`
+
 ## 接口概览
 
 | 接口 | 说明 |
 | --- | --- |
-| `kj_tm_init(inst, cfg)` / `kj_tm_deinit(inst)` | 初始化/反初始化实例（调用方静态分配 `kj_tm_t`） |
-| `kj_tm_feed_bytes(inst, data, len)` | 输入字节流，增量解析并分发 |
-| `kj_tm_tick(inst, now_ms)` | 更新当前时间并处理超时 |
-| `kj_tm_link_reset(inst)` | 链路断开/复位时清除挂起与通道上下文 |
+| `kj_tm_init(inst, cfg)` / `kj_tm_deinit(inst)` | 初始化/反初始化实例（调用方静态分配 `kj_tm_t`；`cfg` 需零初始化） |
+| `kj_tm_feed_stream(inst, data, len, consumed_out)` | 带已消费字节数的输入接口；异步 TX 触发后停止消费，TX 忙入口返回 `KJ_ERR_BUSY` |
+| `kj_tm_feed_bytes(inst, data, len)` | 整段喂入的兼容包装（等价 `feed_stream(..., NULL)`） |
+| `kj_tm_tx_busy(inst)` / `kj_tm_tx_done(inst, result)` | 查询 TX 在途 / 传输层发送完成通知 |
+| `kj_tm_rx_reset(inst)` | 只复位帧解析器（清半帧） |
+| `kj_tm_tick(inst, now_ms)` | 更新当前时间、处理超时（TX 忙时延后超时应答）与重放 TTL 基准 |
+| `kj_tm_link_reset(inst)` | 复位解析器、清 TX 在途、清重放缓存、失效挂起并中止通道 |
 | `kj_tm_find_prop(inst, siid, piid)` | 按地址查找属性元数据 |
 | `kj_tm_prop_write_*` / `kj_tm_prop_read_*` | 业务层统一读写属性（支持全部类型） |
-| `kj_tm_prop_notify` / `kj_tm_event_notify` | 主动上报属性 / 事件 |
-| `kj_tm_resp_*` | 异步挂起响应 |
+| `kj_tm_prop_notify` / `kj_tm_event_notify` | 主动上报属性 / 事件（TX 忙返回 `KJ_TM_STATUS_BUSY`） |
+| `kj_tm_resp_*` | 异步挂起响应（TX 忙返回 `KJ_ERR_BUSY`，不消耗句柄；发送失败保留句柄） |
 | 模型宏 | `KJ_TM_PROP_DEFINE_*`、`KJ_TM_ACTION_DEFINE`、`KJ_TM_EVENT_DEFINE`、`KJ_TM_CHANNEL_DEFINE`、`KJ_TM_SERVICE_DEFINE` |
 
 ## 配置
@@ -173,9 +215,12 @@ kj_tm_prop_notify(&g_tm, &prop_power);
 
 主要开关：`KJ_TM_CONFIG_ENABLE_CHANNEL_BULK`、`KJ_TM_CONFIG_ENABLE_ASYNC_PENDING`、
 `KJ_TM_CONFIG_ENABLE_EVENT_ACK`、`KJ_TM_CONFIG_ENABLE_NOTIFY`、
-`KJ_TM_CONFIG_ENABLE_TIMEOUT`；默认全部开启（P0 极简也默认编入 bulk 与 async pending）。
-上限：`KJ_TM_CONFIG_PROP_VALUE_MAX=64`、`KJ_TM_CONFIG_MAX_ARGS=2`、
-`KJ_TM_CONFIG_ARGS_MAX_BYTES=96`、`KJ_TM_CONFIG_CHANNEL_MAX_CHUNK=96`。
+`KJ_TM_CONFIG_ENABLE_TIMEOUT`、`KJ_TM_CONFIG_ENABLE_DUP_REPLAY`；
+默认全部开启（P0 极简也默认编入 bulk 与 async pending）。
+上限：`KJ_TM_CONFIG_FRAME_MAX_SIZE=128`、`KJ_TM_CONFIG_FRAME_CONTENT_MAX=112`、
+`KJ_TM_CONFIG_PROP_VALUE_MAX=64`、`KJ_TM_CONFIG_MAX_ARGS=2`、
+`KJ_TM_CONFIG_ARGS_MAX_BYTES=96`、`KJ_TM_CONFIG_CHANNEL_MAX_CHUNK=96`；
+重放：`KJ_TM_CONFIG_DUP_REPLAY_MAX=32`、`KJ_TM_CONFIG_DUP_REPLAY_TIMEOUT_MS=10000`。
 
 ## 测试
 
@@ -185,7 +230,8 @@ python test_util/kjtest.py run -c kj_things_model
 ```
 
 测试覆盖帧编解码/CRC/增量解析、属性读写与 hook/权限/上报、方法同步与异步挂起、
-超时/复位、事件通知与 ACK、通道上传/下载/校验/重试/中止。
+超时/复位、事件通知与 ACK、通道上传/下载/校验/重试/中止，以及解析器复位、异步 TX、
+同 tid 重复请求重放。
 
 ## PC 端主机模拟器
 

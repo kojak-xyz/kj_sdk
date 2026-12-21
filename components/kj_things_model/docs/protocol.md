@@ -143,9 +143,46 @@
   - 响应 API 只能在主循环/任务上下文调用，不能在中断中调用
   - 默认超时 `KJ_TM_CONFIG_PENDING_TIMEOUT_MS`，通过 `kj_tm_tick(now_ms)` 检查；超时后框架自动回对应错误响应并释放上下文
 - 复位与断连清理：
-  - 传输层断开/重连时由应用调用 `kj_tm_link_reset()`，清除挂起与通道上下文（通道触发 `on_abort(KJ_TM_ABORT_LINK_RESET)`）
-  - 请求方重连后应发送 `RESET_REQ`；服务方即使处于忙碌状态也处理 RESET，清除上下文并回 `RESET_RSP`
+  - 传输层断开/重连时由应用调用 `kj_tm_link_reset()`：复位帧解析器（丢弃半帧）、清除 TX 在途状态、清空重放缓存、失效挂起上下文、触发通道 `on_abort(KJ_TM_ABORT_LINK_RESET)`；`inst == NULL` 安全返回，可重复调用
+  - `kj_tm_rx_reset()` 只复位帧解析器（供传输层接收空闲超时使用），不影响挂起上下文、通道状态、TX 在途状态与重放缓存；`inst == NULL` 安全返回
+  - 请求方重连后应发送 `RESET_REQ`；服务方即使处于忙碌状态也处理 RESET，先清空重放缓存，再失效挂起/通道，清除上下文并回 `RESET_RSP`（`RESET_RSP` 本身按重放规则缓存）
 - 协议不做自动重传；请求方负责超时与重试，只应重试幂等操作（属性读写、通道按 offset 重试）；非幂等方法需业务侧自身幂等保护
+
+### 6.1 异步 TX 契约
+
+所有传输层统一遵循异步 TX 契约（不再提供同步兼容模式）：
+
+- `send` 返回 `KJ_OK` 表示传输层接受发送责任，组件进入 `tx_busy`（在收到 `kj_tm_tx_done()` 前不得改写该帧缓冲——`tx_buf` 或重放缓存帧——也不组下一帧）
+- 同步/阻塞传输（如阻塞式 UART）：在 `send` 回调内完成物理发送后调用 `kj_tm_tx_done(inst, KJ_OK)` 并返回 `KJ_OK`；组件识别为同步完成，不留下 `tx_busy`，可在同一次 `feed_stream` 中继续处理后续字节/帧。也可以返回 `KJ_OK` 后在发送完成事件（同帧处理之外）调用 `kj_tm_tx_done()`
+- `send` 返回非 `KJ_OK`：未接受，组件不进入 `tx_busy`，应答丢弃并向调用方返回错误；组件不做自动重发
+- `kj_tm_tx_done(inst, result)`：传输层在整帧物理发送完成或中止后调用，释放 `tx_buf` 并清 `tx_busy`；`result` 仅用于诊断/统计；非在途状态或 `link_reset` 后调用安全（忽略）
+- `kj_tm_tx_busy(inst)`：查询当前是否 TX 在途；`inst == NULL` 返回 false
+- 输入背压 `kj_tm_feed_stream(inst, data, len, consumed_out)`：
+  - 逐字节喂入解析器，每字节后检查是否由 TX 空闲变为 `tx_busy`；一旦某字节触发了应答/重放发送并被接受且仍处于在途（异步传输），立即停止消费，返回 `KJ_OK`，`*consumed_out` 为已消费字节数（含触发的字节），剩余字节由调用方保留等 `tx_done` 后再喂
+  - 同步传输在 `send` 回调内完成 `tx_done` 时不进入在途，继续消费后续字节；一次输入粘有多帧时，异步传输最多产生一个在途应答
+  - 损坏帧/`EVENT_ACK`/未知操作码等不产生应答的帧不触发 `tx_busy`，继续消费
+  - 入口时 `tx_busy == true`：不消费任何字节，返回 `KJ_ERR_BUSY`，`*consumed_out = 0`（若非 NULL）
+  - `consumed_out == NULL` 等价要求一次消费完 `len`；若在非末尾字节因 `tx_busy` 停止返回 `KJ_ERR_BUSY`（不推荐）
+  - 应答/重放发送被 `send` 拒绝时：停止消费，返回 `send` 的错误码，`*consumed_out` 包含已处理的帧字节；该帧已处理且不会被缓存（发送失败不写重放缓存）
+- 兼容包装 `kj_tm_feed_bytes(inst, data, len)` 等价于 `kj_tm_feed_stream(..., NULL)`；异步模式下仅推荐一次喂一帧且 TX 空闲，否则中途触发 `tx_busy` 返回 `KJ_ERR_BUSY`
+- 异步应答 API：`kj_tm_resp_prop_set/get/action()` 先校验句柄（无效返回 `KJ_ERR_INVALID_STATE`）；若 `tx_busy == true` 返回 `KJ_ERR_BUSY`，不消耗挂起上下文、不递增 token；只有 `send` 返回 `KJ_OK` 才失效挂起上下文，`send` 失败则挂起保持有效并返回该错误，调用方可重试
+- `kj_tm_tick()` 超时应答：挂起超时到期时若 `tx_busy == true` 本次不发送、不失效挂起上下文，保持到期状态；后续某次 `tick` 在 TX 空闲时发送 `TIMEOUT` 应答并失效上下文（若 `send` 失败则下次 tick 重试）；通道无活动超时触发的 `on_abort(TIMEOUT)` 不发送帧，不受 `tx_busy` 影响
+- 通知接口 `kj_tm_prop_notify()` / `kj_tm_event_notify()`：`tx_busy == true` 或正在处理请求帧回调期间返回 `KJ_TM_STATUS_BUSY`，不改写 `tx_buf`；发送被接受后进入 `tx_busy`，等待 `tx_done`；组件不内置通知队列
+
+### 6.2 同 tid 重复请求识别与应答重放
+
+配置项见第 10 章；默认开启。
+
+- 请求签名：`tid(1) + opcode(1) + payload_len(2, 小端) + payload 的 CRC16-CCITT-FALSE(2)`，共 6 字节；`payload_len == 0` 时 CRC 为初始值 `0xFFFF`
+- 缓存项：有效期标记、签名、缓存时间戳 `cache_ms`（取自 `inst->now_ms`）、应答帧长度与整帧字节（最多 `KJ_TM_CONFIG_DUP_REPLAY_MAX` 字节）
+- 在 `process_frame` 处理完整请求帧时、进入挂起/通道忙检查和业务分发之前匹配：
+  - 缓存有效、签名完全一致且 `(now_ms - cache_ms) <= DUP_REPLAY_TIMEOUT_MS`（有符号差值处理回绕；`0` 表示不超时）：视为重复请求，直接用缓存整帧调用 `send` 重放，不调用任何 hook、不改变挂起/通道/属性状态；重放被接受后进入 `tx_busy`，`feed_stream` 停止消费
+  - 否则视为新请求：先清空旧缓存，再按原逻辑分发
+- 应答被 `send` 接受后，若整帧长度 `<= DUP_REPLAY_MAX`，缓存该应答与当前请求签名并记录 `cache_ms = now_ms`；包括正常结果、错误状态、`BUSY` 和 `RESET_RSP`；超过长度的应答不缓存并保持清空状态
+- 挂起类请求：激活挂起时保存请求签名到挂起上下文；当时不写缓存（旧缓存已清）；最终应答由 `kj_tm_resp_*` 或 `tick` 超时发出并被接受后，用保存的签名写入缓存；挂起期间重发同请求因缓存为空进入忙分支返回 `BUSY`（该 `BUSY` 应答按规则缓存，随后最终应答覆盖）
+- `EVENT_ACK`、未知请求操作码、被成帧层丢弃的损坏帧不改变缓存、不触发发送
+- 清理时机：`kj_tm_link_reset()`、`kj_tm_deinit()` 清空；`RESET_REQ` 先清缓存再失效挂起/通道再回 `RESET_RSP`；TTL 过期后不匹配，按新请求执行并覆盖缓存
+- 重放发送同样遵循异步 TX 契约；重放帧来自缓存缓冲，不经过 `tx_buf`；若重放 `send` 返回错误，不进入 `tx_busy`，缓存保留
 
 ## 7. 属性语义
 
@@ -185,14 +222,14 @@
 
 - 需要上报但属性无 `PERM_POST`：返回 `PERMISSION_DENIED`，**不修改缓存**
 - 写入成功后若需上报，先询问 `on_post` hook，返回 false 则否决上报
-- 上报发送失败不影响写入成功结果；通知不排队、不重试；`kj_tm_prop_notify()` 可手动上报（同样检查 `PERM_POST` 与 `on_post`）
+- 上报发送失败不影响写入成功结果；通知不排队、不重试；TX 忙时自动上报被跳过（写入仍成功）；`kj_tm_prop_notify()` 可手动上报（同样检查 `PERM_POST` 与 `on_post`）
 
 ### 7.4 事件
 
 - 事件由业务调用 `kj_tm_event_notify(tm, evt, args, count, utc_s, seq)` 发送单帧 `EVENT_NOTIFY`
 - 最多 2 个参数，总编码 ≤ 96B
 - 框架不保存待确认事件；请求方回 `EVENT_ACK` 时调用事件描述符的 `on_ack` 回调（无超时/重试）
-- 通知可在 bulk 帧之间插入；发送失败直接返回错误，不内置队列
+- 通知可在 bulk 帧之间插入；发送失败直接返回错误，不内置队列；异步 TX 在途或处理请求帧回调期间返回 `KJ_TM_STATUS_BUSY`
 
 ## 8. 通道 bulk
 
@@ -221,6 +258,7 @@
 ## 9. 事件与通知的发送行为
 
 - 通知帧（`PROP_NOTIFY`、`EVENT_NOTIFY`）可在通道 bulk 的数据/应答帧之间插入，不占事务上下文
+- `tx_busy` 期间通知接口返回 `KJ_TM_STATUS_BUSY` 且不改写 `tx_buf`；组件不内置通知队列，由业务在 TX 空闲后重试
 - 发送接口返回错误时通知直接丢弃；属性状态可重读，事件由业务决定是否重发
 - 事件帧固定携带 4 字节无符号秒级 UTC 与 1 字节 seq；ACK 中的 seq 原样回带
 
@@ -235,6 +273,9 @@
 | `KJ_TM_CONFIG_ENABLE_EVENT_ACK` | 1 | 处理事件无状态 ACK |
 | `KJ_TM_CONFIG_ENABLE_NOTIFY` | 1 | 设备主动通知 |
 | `KJ_TM_CONFIG_ENABLE_TIMEOUT` | 1 | `kj_tm_tick` 超时释放 |
+| `KJ_TM_CONFIG_ENABLE_DUP_REPLAY` | 1 | 同 tid 重复请求识别与应答重放（关闭后不占重放缓存 RAM） |
+| `KJ_TM_CONFIG_DUP_REPLAY_MAX` | 32 | 可缓存应答帧最大字节数（整帧）；超过不缓存；静态断言 ≤ `FRAME_MAX_SIZE` |
+| `KJ_TM_CONFIG_DUP_REPLAY_TIMEOUT_MS` | 10000 | 重放有效期（毫秒）；0 表示不超时 |
 | `KJ_TM_CONFIG_FRAME_MAX_SIZE` | 128 | 单帧最大字节数（含 sync/头/CRC） |
 | `KJ_TM_CONFIG_FRAME_CONTENT_MAX` | 112 | 单帧 payload 最大字节数 |
 | `KJ_TM_CONFIG_PROP_VALUE_MAX` | 64 | 属性/参数值最大字节数（构建期断言 ≤64） |

@@ -27,4 +27,8 @@ if(KJ_TEST_UTIL)
         SOURCES test/test_channel.c
         LIBS    kj_things_model
     )
+    kj_add_test(test_async_replay
+        SOURCES test/test_async_replay.c
+        LIBS    kj_things_model
+    )
 endif()

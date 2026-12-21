@@ -49,6 +49,8 @@ static kj_ret_t test_send(void *ctx, const uint8_t *data, uint16_t len)
         memcpy(m_sent[m_sent_count].payload, &data[7], payload_len);
     }
     m_sent_count++;
+    /* 同步传输：物理发送完成，通知组件 */
+    kj_tm_tx_done(&m_tm, KJ_OK);
     return KJ_OK;
 }
 
@@ -660,6 +662,36 @@ static void test_manual_prop_notify_permission(void)
     TEST_ASSERT_EQUAL_UINT8(0u, m_sent_count);
 }
 
+static void test_sync_tx_done_in_send_allows_multiple_frames(void)
+{
+    uint8_t req[2] = {1u, 1u};
+    uint8_t frame1[KJ_TM_FRAME_MAX_SIZE];
+    uint8_t frame2[KJ_TM_FRAME_MAX_SIZE];
+    uint8_t both[KJ_TM_FRAME_MAX_SIZE * 2u];
+    uint16_t len1;
+    uint16_t len2;
+    uint16_t consumed = 0u;
+
+    clear_sent();
+    len1 = kj_tm_frame_encode(frame1, (uint16_t)sizeof(frame1),
+                              (uint8_t)KJ_TM_OP_GET_PROP_REQ, 0x81u, req, 2u);
+    len2 = kj_tm_frame_encode(frame2, (uint16_t)sizeof(frame2),
+                              (uint8_t)KJ_TM_OP_GET_PROP_REQ, 0x82u, req, 2u);
+    TEST_ASSERT_TRUE((len1 > 0u) && (len2 > 0u));
+    memcpy(both, frame1, len1);
+    memcpy(&both[len1], frame2, len2);
+
+    TEST_ASSERT_EQUAL_UINT32(KJ_OK,
+        kj_tm_feed_stream(&m_tm, both, (uint16_t)(len1 + len2), &consumed));
+    TEST_ASSERT_EQUAL_UINT16((uint16_t)(len1 + len2), consumed);
+    TEST_ASSERT_FALSE(kj_tm_tx_busy(&m_tm));
+    TEST_ASSERT_EQUAL_UINT8(2u, m_sent_count);
+    TEST_ASSERT_EQUAL_HEX8(KJ_TM_OP_GET_PROP_RSP, m_sent[0].opcode);
+    TEST_ASSERT_EQUAL_HEX8(0x81u, m_sent[0].tid);
+    TEST_ASSERT_EQUAL_HEX8(KJ_TM_OP_GET_PROP_RSP, m_sent[1].opcode);
+    TEST_ASSERT_EQUAL_HEX8(0x82u, m_sent[1].tid);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -674,5 +706,6 @@ int main(void)
     RUN_TEST(test_pending_timeout_and_reset);
     RUN_TEST(test_event_notify_and_ack);
     RUN_TEST(test_manual_prop_notify_permission);
+    RUN_TEST(test_sync_tx_done_in_send_allows_multiple_frames);
     return UNITY_END();
 }

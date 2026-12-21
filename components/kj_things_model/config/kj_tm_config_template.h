@@ -34,6 +34,21 @@
 #define KJ_TM_CONFIG_ENABLE_TIMEOUT 1
 #endif
 
+/* 是否启用同 tid 重复请求识别与应答重放。关闭后不占重放缓存 RAM。 */
+#ifndef KJ_TM_CONFIG_ENABLE_DUP_REPLAY
+#define KJ_TM_CONFIG_ENABLE_DUP_REPLAY 1
+#endif
+
+/* 可缓存应答帧最大字节数（整帧含 sync/CRC）；超过则该应答不缓存。 */
+#ifndef KJ_TM_CONFIG_DUP_REPLAY_MAX
+#define KJ_TM_CONFIG_DUP_REPLAY_MAX 32
+#endif
+
+/* 重放有效期（毫秒）；0 表示不超时（不推荐）。 */
+#ifndef KJ_TM_CONFIG_DUP_REPLAY_TIMEOUT_MS
+#define KJ_TM_CONFIG_DUP_REPLAY_TIMEOUT_MS 10000
+#endif
+
 /* 异步挂起上下文的超时时间（毫秒）。 */
 #ifndef KJ_TM_CONFIG_PENDING_TIMEOUT_MS
 #define KJ_TM_CONFIG_PENDING_TIMEOUT_MS 3000u

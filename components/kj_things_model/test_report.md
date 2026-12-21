@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Generated | 2026-12-18 19:09:24 |
+| Generated | 2026-12-21 19:50:09 |
 | CMake | cmake version 4.5.0-rc2 |
 | Components | kj_things_model |
 | Build directory | C:\kojak_misc\document\kj_sdk\test_util\build |
@@ -12,13 +12,13 @@
 
 | Tests | Passed | Failed | Skipped | Duration (s) |
 | --- | --- | --- | --- | --- |
-| 3 | 3 | 0 | 0 | 0.056 |
+| 4 | 4 | 0 | 0 | 0.164 |
 
 ## Components
 
 | Component | Tests | Passed | Failed | Skipped | Duration (s) |
 | --- | --- | --- | --- | --- | --- |
-| kj_things_model | 3 | 3 | 0 | 0 | 0.056 |
+| kj_things_model | 4 | 4 | 0 | 0 | 0.164 |
 
 ## Details
 
@@ -26,6 +26,7 @@
 
 | Test | Result | Duration (s) |
 | --- | --- | --- |
-| kj_things_model/test_frame | PASS | 0.042 |
-| kj_things_model/test_prop | PASS | 0.008 |
-| kj_things_model/test_channel | PASS | 0.005 |
+| kj_things_model/test_frame | PASS | 0.076 |
+| kj_things_model/test_prop | PASS | 0.073 |
+| kj_things_model/test_channel | PASS | 0.006 |
+| kj_things_model/test_async_replay | PASS | 0.009 |

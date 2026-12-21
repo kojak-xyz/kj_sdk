@@ -140,6 +140,15 @@ typedef struct kj_tm_cfg
     uint8_t service_count;
 } kj_tm_cfg_t;
 
+/* 请求签名（内部用于重放缓存与挂起上下文关联）。 */
+typedef struct kj_tm_req_sig
+{
+    uint8_t tid;
+    uint8_t opcode;
+    uint16_t payload_len;
+    uint16_t payload_crc;
+} kj_tm_req_sig_t;
+
 /*
  * 运行时实例。调用方负责静态分配；组件内部不使用动态内存。
  * 除初始化配置外，其余字段为内部状态，业务不应直接访问。
@@ -164,6 +173,23 @@ struct kj_tm
     uint8_t pending_siid;
     uint8_t pending_id;
     uint32_t pending_deadline_ms;
+    kj_tm_req_sig_t pending_sig;
+
+    uint8_t tx_busy;
+    uint8_t tx_in_send;
+    uint8_t tx_done_seen;
+    uint8_t in_frame;
+    uint8_t cache_ctx_valid;
+    kj_ret_t io_ret;
+    kj_tm_req_sig_t cache_ctx_sig;
+
+#if KJ_TM_CONFIG_ENABLE_DUP_REPLAY
+    uint8_t replay_valid;
+    uint16_t replay_len;
+    uint32_t replay_ms;
+    kj_tm_req_sig_t replay_sig;
+    uint8_t replay_frame[KJ_TM_CONFIG_DUP_REPLAY_MAX];
+#endif
 
     uint8_t chan_active;
     uint8_t chan_tid;
@@ -182,8 +208,14 @@ struct kj_tm
 kj_ret_t kj_tm_init(kj_tm_t *inst, const kj_tm_cfg_t *cfg);
 void kj_tm_deinit(kj_tm_t *inst);
 kj_ret_t kj_tm_feed_bytes(kj_tm_t *inst, const uint8_t *data, uint16_t len);
+kj_ret_t kj_tm_feed_stream(kj_tm_t *inst, const uint8_t *data, uint16_t len,
+                           uint16_t *consumed_out);
 void kj_tm_tick(kj_tm_t *inst, uint32_t now_ms);
 void kj_tm_link_reset(kj_tm_t *inst);
+void kj_tm_rx_reset(kj_tm_t *inst);
+/* 传输层发送完成后调用；同步传输可在 send 回调内发送完成后调用，异步传输在物理发送完成后调用。 */
+void kj_tm_tx_done(kj_tm_t *inst, kj_ret_t result);
+bool kj_tm_tx_busy(const kj_tm_t *inst);
 
 const kj_tm_prop_t *kj_tm_find_prop(const kj_tm_t *inst, uint8_t siid, uint8_t piid);
 

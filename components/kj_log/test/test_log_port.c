@@ -75,7 +75,23 @@ static void test_registered_backend_receives_metadata(void)
     TEST_ASSERT_EQUAL_INT(1, m_calls);
     TEST_ASSERT_EQUAL_INT(KJ_LOG_LVL_INFO, m_level);
     TEST_ASSERT_EQUAL_STRING("port-test", m_tag);
-    TEST_ASSERT_EQUAL_STRING("value=42", m_text);
+    TEST_ASSERT_EQUAL_STRING("[3][port-test]value=42\n", m_text);
+}
+
+static void test_default_format_merges_level_tag_and_newline(void)
+{
+    kj_log_set_output(capture_output);
+
+    kj_log_i("plain");
+
+    TEST_ASSERT_EQUAL_INT(1, m_calls);
+    TEST_ASSERT_EQUAL_STRING("[3][port-test]plain\n", m_text);
+
+    kj_log_w_tag("other", "a=%d b=%s", 7, "x");
+
+    TEST_ASSERT_EQUAL_INT(2, m_calls);
+    TEST_ASSERT_EQUAL_STRING("other", m_tag);
+    TEST_ASSERT_EQUAL_STRING("[2][other]a=7 b=x\n", m_text);
 }
 
 static void test_unregister_stops_output(void)
@@ -87,7 +103,7 @@ static void test_unregister_stops_output(void)
     kj_log_e("second");
 
     TEST_ASSERT_EQUAL_INT(1, m_calls);
-    TEST_ASSERT_EQUAL_STRING("first", m_text);
+    TEST_ASSERT_EQUAL_STRING("[1][port-test]first\n", m_text);
 }
 
 static void test_registered_hexdump_receives(void)
@@ -120,6 +136,7 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_no_backend_drops);
     RUN_TEST(test_registered_backend_receives_metadata);
+    RUN_TEST(test_default_format_merges_level_tag_and_newline);
     RUN_TEST(test_unregister_stops_output);
     RUN_TEST(test_registered_hexdump_receives);
     RUN_TEST(test_hexdump_unregister_stops);

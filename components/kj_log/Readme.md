@@ -29,10 +29,10 @@ void demo(int value)
 }
 ```
 
-默认配置下输出格式为：
+默认配置下输出格式为（数值为 `KJ_LOG_LVL_*` 等级值）：
 
 ```text
-wifi:connected, value=42
+[3][wifi]connected, value=42
 ```
 
 组件由宏接口和端口源文件组成，编译时把 `src/kj_log_port.c` 一起编译，并把
@@ -129,8 +129,8 @@ config/kj_log_config_template.h  模板：复制成你自己的 kj_log_config.h
 | `KJ_LOG_CONFIG_OUTPUT_LVL` | `KJ_LOG_LVL_VERBOSE` | 全局等级上限 |
 | `KJ_LOG_CONFIG_ASSERT_ENABLE` | `1` | `1` = 启用 `KJ_ASSERT()`；`0` = 展开为空 |
 | `KJ_LOG_CONFIG_ASSERT_HALT()` | 死循环 | 断言失败后的停机动作 |
-| `KJ_LOG_CONFIG_NEWLINE_SIGN` | `"\n"` | 保留给自定义后端；端口不读取 |
-| `KJ_LOG_CONFIG_OUTPUT(...)` | 端口转发 | 转发到 `kj_log_set_output()` 注册的后端 |
+| `KJ_LOG_CONFIG_NEWLINE_SIGN` | `"\n"` | 默认输出宏追加到格式串末尾的换行符 |
+| `KJ_LOG_CONFIG_OUTPUT(...)` | 合并前缀后转发 | 把 `[level][tag]` 和换行合并进格式串，再转发到 `kj_log_set_output()` 注册的后端 |
 | `KJ_LOG_CONFIG_HEXDUMP(...)` | 端口转发 | 转发到 `kj_log_set_hexdump()` 注册的后端 |
 
 实际使用时，把 `kj_log_config_template.h` 复制为 `kj_log_config.h` 放到自己的
@@ -163,33 +163,39 @@ void log_init(void)
 }
 ```
 
-后端实现必须输出完整的一行（包括换行）。未注册后端时日志静默丢弃。
+默认配置在 `KJ_LOG_CONFIG_OUTPUT()` 展开时就把等级、标签和换行合并进格式串，
+后端收到的 `fmt` 形如 `"[3][wifi]value=%d\n"`，直接用 `vsnprintf(fmt, ap)`
+就能得到完整一行；`level` 和 `tag` 参数仍然保留，便于按等级分流或记录元数据。
+后端不需要再单独拼接等级、标签或换行。未注册后端时日志静默丢弃。
 `KJ_ASSERT()` 也通过同一个输出后端打印，不需要单独适配。
 
 也可以覆盖 `KJ_LOG_CONFIG_OUTPUT` 直接绑定自己的打印系统。它的调用约定是：
 
 ```c
-KJ_LOG_CONFIG_OUTPUT(level, tag, ...)
+KJ_LOG_CONFIG_OUTPUT(level, tag, fmt, ...)
 ```
 
 - `level`：`KJ_LOG_LVL_*`；
 - `tag`：日志标签字符串；
-- `...`：printf 风格的格式串和参数，至少包含格式串本身。
+- `fmt`：printf 风格的格式串（默认配置要求为字符串字面量以便拼接前缀）；
+- `...`：格式串对应的参数，可以为空。
 
 不传 `__FILE__` / `__func__` / `__LINE__`，避免每个日志点生成额外字符串常量。
 例如按等级分流到不同控制台：
 
 ```c
-#define KJ_LOG_CONFIG_OUTPUT(level, tag, ...) \
+#define KJ_LOG_CONFIG_OUTPUT(level, tag, fmt, ...) \
     do \
     { \
         if ((level) <= KJ_LOG_LVL_WARN) \
         { \
-            my_error_console(tag, __VA_ARGS__); \
+            my_error_console(tag, "[%d][%s]" fmt KJ_LOG_CONFIG_NEWLINE_SIGN, \
+                             (int)(level), (tag), ##__VA_ARGS__); \
         } \
         else \
         { \
-            my_debug_console(tag, __VA_ARGS__); \
+            my_debug_console(tag, "[%d][%s]" fmt KJ_LOG_CONFIG_NEWLINE_SIGN, \
+                             (int)(level), (tag), ##__VA_ARGS__); \
         } \
     } while (0)
 ```
@@ -212,11 +218,15 @@ wifi:
 
 ## 编译器支持
 
-组件要求 C99 或更新标准，不使用 GNU 扩展（不使用 `##__VA_ARGS__`）。
+组件要求 C99 或更新标准。为支持无额外格式参数的日志调用（如
+`kj_log_i("hello")`），默认配置宏使用常见的 `##__VA_ARGS__` 写法删除空
+可变参数前的逗号；GCC / Clang / ARM Compiler 5 和 6 均支持。严格
+`-std=c99 -pedantic` 下该写法会给出扩展告警，如需消除可覆盖
+`KJ_LOG_CONFIG_OUTPUT` 或改用 C23 的 `__VA_OPT__`。
 
 | 编译器 | 支持情况 |
 | --- | --- |
-| GCC / Clang | 支持，`-std=c99 -pedantic` 通过 |
+| GCC / Clang | 支持，`-std=c99` 通过 |
 | ARM Compiler 6（armclang） | 支持 |
 | ARM Compiler 5（armcc） | 支持，使用 `--c99` |
 
@@ -233,10 +243,11 @@ wifi:
 - 等级控制是编译期的，不支持运行时修改过滤等级。
 - 一个翻译单元只能有一组 `KJ_LOG_TAG`/`KJ_LOG_LVL`；它们必须在第一次包含
   `kj_log.h` 之前定义。
-- `KJ_LOG_CONFIG_OUTPUT` 收到的可变参数至少包含格式串，不能写出
-  `kj_log_i()` 这样的空调用。
-- 端口本身不定义输出格式；时间戳、等级名、颜色和换行都由注册的后端决定。
-  日志宏只传 `level`、`tag` 和格式化正文，不传源文件、函数名和行号。
+- 日志宏至少要提供格式串，不能写出 `kj_log_i()` 这样的空调用。
+- 端口本身不定义输出格式；默认配置只合并 `[level][tag]` 前缀和换行，
+  时间戳、等级名、颜色等仍由注册的后端决定。日志宏不传源文件、函数名和行号。
+- 默认配置的格式串需要是字符串字面量，以便与前缀和换行拼接；覆盖
+  `KJ_LOG_CONFIG_OUTPUT` 可以支持运行期格式串。
 - 同一时刻只保留一个输出后端和一个转储后端；需要多通道分发时，由后端内部
   实现。
 - 未注册后端时日志静默丢弃，不报错也不回退到 `printf`。
@@ -252,7 +263,7 @@ python test_util/kjtest.py run -c kj_log --report-dir component
 ```
 
 - 测试报告：`test_report.md`、`test_report.xml`（随组件提交）。
-- 共 7 个测试可执行文件、34 个 Unity 用例：
+- 共 7 个测试可执行文件、35 个 Unity 用例：
   - `test/test_log.c`（6 项）：默认配置。检查默认标签、默认全局等级、等级常量、
     六个等级宏和显式标签宏的参数只求值一次、默认十六进制转储可编译、断言为真
     时继续执行。
@@ -269,8 +280,9 @@ python test_util/kjtest.py run -c kj_log --report-dir component
     检查条件，但不再打印。
   - `test/test_log_assert_off.c`（3 项）：`KJ_LOG_CONFIG_ASSERT_ENABLE = 0`。
     `KJ_ASSERT()` 展开为空，条件表达式不被求值。
-  - `test/test_log_port.c`（5 项）：输出端口。验证空后端丢弃、注册后转发
-    等级/标签/文本、注销后停止、十六进制转储注册与注销。
+  - `test/test_log_port.c`（6 项）：输出端口。验证空后端丢弃、注册后转发
+    等级/标签/文本、默认格式把 `[level][tag]` 与换行合并且支持空格式参数和
+    显式标签、注销后停止、十六进制转储注册与注销。
 
 测试通过 `test/log_capture.c` 记录后端收到的参数，不依赖平台打印系统。
 
@@ -300,3 +312,4 @@ python test_util/kjtest.py run -c kj_log --report-dir component
 | 0.2.0 | 2026-11-29 | 新增 `kj_log_port` 注册端口和源文件：默认输出转发到已注册后端，未注册时静默丢弃；common 不依赖上层 |
 | 0.3.0 | 2026-11-29 | 输出后端签名去掉 `file` / `func` / `line` 参数，减少每个日志点的字符串常量和调用参数 |
 | 0.4.0 | 2026-11-29 | 断言宏 `KJ_LOG_ASSERT` 更名为 `KJ_ASSERT`，内部打印宏同步为 `KJ_ASSERT_PRINT` |
+| 0.5.0 | 2026-12-24 | 默认配置在输出宏中把 `[level][tag]` 与换行合并进格式串，后端直接展开即可得到完整一行 |

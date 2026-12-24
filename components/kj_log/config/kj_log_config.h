@@ -55,28 +55,37 @@
 #endif
 
 /*
- * 换行符。保留给自定义输出后端使用；kj_log 自带的注册端口不读取它，
- * 实际换行由注册的后端决定。
+ * 换行符。默认输出宏把它追加到每条日志格式串末尾，由输出后端随正文一起
+ * 输出；如果目标后端自己会加换行，可以定义为空字符串 ""。
  */
 #ifndef KJ_LOG_CONFIG_NEWLINE_SIGN
 #define KJ_LOG_CONFIG_NEWLINE_SIGN "\n"
 #endif
 
 /*
- * 日志输出后端。转发到 kj_log 的输出端口，由注册的后端完成实际输出。
+ * 日志输出后端。默认转发到 kj_log 的输出端口，由注册的后端完成实际输出。
+ *
+ * 默认实现把等级、标签和换行合并进格式串，后端收到的 fmt 已经是完整前缀：
+ *   "[<level>][<tag>]" <fmt> "\n"
+ * 后端只需用 vsnprintf 按 fmt 展开可变参数即可得到完整一行。
  *
  * 参数：
  *   level: 日志等级（KJ_LOG_LVL_*）
  *   tag:   日志标签（字符串）
- *   ...:   printf 风格的格式串及其参数，至少包含格式串本身
+ *   fmt:   printf 风格格式串（字符串字面量，以便与前缀拼接）
+ *   ...:   格式串对应的可变参数，可为空
  *
  * 不传 __FILE__ / __func__ / __LINE__，避免每个日志点生成额外字符串常量。
- * 实际输出（包括换行）由注册到 kj_log_set_output() 的后端负责。未注册
- * 后端时日志静默丢弃。工程也可以覆盖本宏直接绑定自己的打印系统。
+ * 未注册后端时日志静默丢弃。工程也可以覆盖本宏直接绑定自己的打印系统。
  */
 #ifndef KJ_LOG_CONFIG_OUTPUT
-#define KJ_LOG_CONFIG_OUTPUT(level, tag, ...) \
-    kj_log_port_write((uint8_t)(level), (tag), __VA_ARGS__)
+#define KJ_LOG_CONFIG_OUTPUT(level, tag, fmt, ...) \
+    do \
+    { \
+        kj_log_port_write((uint8_t)(level), (tag), \
+                          "[%d][%s]" fmt KJ_LOG_CONFIG_NEWLINE_SIGN, \
+                          (int)(level), (tag), ##__VA_ARGS__); \
+    } while (0)
 #endif
 
 /*
